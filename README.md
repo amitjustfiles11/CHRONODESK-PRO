@@ -24,47 +24,5 @@ Use the profile control in the top bar to create, edit, switch, or sign out of a
 
 Local profiles are only a convenience for separating workspaces on one browser. For authenticated access and timetable sync across devices, configure Supabase below. While signed in, the Supabase account profile syncs entries; switching to a different local profile pauses cloud sync for that profile. Preferences and avatars remain local.
 
-### Supabase authentication and timetable sync
-1. `app.js` is configured with this project's URL and publishable key. If you use another Supabase project, replace both values with that project's URL and publishable/anon key. These browser values are public; never put a service-role key in the app.
-2. In Supabase **Authentication → Sign In / Providers**, enable GitHub and enter the GitHub OAuth app's client ID and secret. In the GitHub OAuth app settings, set its **Authorization callback URL** to `https://emjceqwmugyxmvduwdjh.supabase.co/auth/v1/callback`. Add your deployed app URL (and local HTTP development URL, if used) to Supabase's **Authentication → URL Configuration** redirect allow list. For local testing, serve this folder over HTTP (for example, `python3 -m http.server 8000`) and allow `http://localhost:8000/**`; OAuth will not work when opening `index.html` directly as a `file://` URL.
-3. Run this SQL in the Supabase SQL Editor:
-
-   ```sql
-   create table if not exists public.entries (
-     id text primary key,
-     user_id uuid not null references auth.users(id) on delete cascade,
-     title text not null,
-     category text not null default 'Personal',
-     start_time timestamptz not null,
-     end_time timestamptz not null,
-     alert_minutes integer not null default 15,
-     notes text not null default '',
-     pinned boolean not null default false,
-     done boolean not null default false,
-     all_day boolean not null default false,
-     all_day_date date
-   );
-
-   alter table public.entries enable row level security;
-
-   create policy "Users can manage their own entries"
-     on public.entries for all to authenticated
-     using (auth.uid() = user_id)
-     with check (auth.uid() = user_id);
-
-   grant select, insert, update, delete on public.entries to authenticated;
-   ```
-
-4. In Supabase **Database → Publications**, enable `entries` for the `supabase_realtime` publication so open ChronoDesk tabs receive live changes.
-5. Reload ChronoDesk and choose **Continue with GitHub** in the profile dialog. The first sign-in creates a local account profile: if Supabase already has entries, those replace the account profile's local schedule; otherwise the current local schedule is uploaded. Later changes, deletions, and realtime updates sync automatically. Signing out of Supabase leaves the local account profile and its cached data in this browser.
-
-The Supabase URL and publishable/anon key are intended for browser use. Row-level security is essential: it ensures authenticated users can only read and modify rows whose `user_id` matches their Supabase account.
-
-### Export Unstop and MLH registrations from Gmail
-1. Open [script.google.com](https://script.google.com/) and create a project.
-2. Copy the contents of `apps-script/UnstopMlhGmailExport.gs` into the project and save.
-3. Run `exportUnstopMlhRegistrationsToChronoDesk` once. Review and approve the requested Gmail read and Google Drive file permissions.
-4. Open the `ChronoDesk-Gmail-Registrations.ics` file created in Drive, download it, then use **Import .ICS** in ChronoDesk.
-5. To refresh the Drive file automatically every six hours, run `installChronoDeskExportTrigger`. Run `removeChronoDeskExportTriggers` to stop automatic exports.
 
 The script searches up to 730 days of mail from Unstop and MLH. It exports only emails with a recognizable event title and date; unclear matches are skipped and counted in the Apps Script execution log. Registration dates are represented as all-day events. It stores event titles, dates, source, and email subject in the calendar file, not the email body. ChronoDesk skips events already imported from the same calendar UID. Recurring calendar events are not expanded.
