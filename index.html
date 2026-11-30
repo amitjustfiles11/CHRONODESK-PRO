@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="daylight">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChronoDesk Pro — Hackathon, Event & Timetable Command Center</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="intro-active">
+  <section class="intro-screen" id="introScreen" role="dialog" aria-modal="true" aria-labelledby="introBrandName">
+    <div class="intro-atmosphere" aria-hidden="true"></div>
+    <canvas class="intro-particle-canvas" id="introParticleCanvas" aria-hidden="true"></canvas>
+    <div class="intro-stars" aria-hidden="true"></div>
+    <div class="intro-brand">
+      <div class="brand-mark" aria-hidden="true">
+        <span class="dot"></span>
+        <span class="bar"></span>
+      </div>
+      <span class="intro-brand-name" id="introBrandName">CHRONODESK <span>PRO</span></span>
+      <span class="intro-brand-caption">TIME / FOCUS / MOMENTUM</span>
+    </div>
+    <button class="intro-enter-button" id="enterExperienceBtn" type="button">
+      <span>ENTER</span>
+      <span class="intro-enter-arrow" aria-hidden="true">↗</span>
+    </button>
+    <div class="intro-portal" aria-hidden="true"></div>
+  </section>
+  <svg class="scroll-trace" id="scrollTrace" viewBox="0 0 16 1000" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path class="scroll-trace-track" d="M8 12 C8 90 2 120 8 180 S14 260 8 340 S2 420 8 500 S14 580 8 660 S2 740 8 820 S14 900 8 988" />
+    <path class="scroll-trace-progress" id="scrollTracePath" d="M8 12 C8 90 2 120 8 180 S14 260 8 340 S2 420 8 500 S14 580 8 660 S2 740 8 820 S14 900 8 988" />
+    <circle class="scroll-trace-marker" id="scrollTraceMarker" cx="8" cy="12" r="4" />
+  </svg>
+  <svg class="scroll-trace scroll-trace-right" id="scrollTraceRight" viewBox="0 0 16 1000" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <path class="scroll-trace-track" d="M8 12 C8 90 2 120 8 180 S14 260 8 340 S2 420 8 500 S14 580 8 660 S2 740 8 820 S14 900 8 988" />
+    <path class="scroll-trace-progress" id="scrollTraceRightPath" d="M8 12 C8 90 2 120 8 180 S14 260 8 340 S2 420 8 500 S14 580 8 660 S2 740 8 820 S14 900 8 988" />
+    <circle class="scroll-trace-marker" id="scrollTraceRightMarker" cx="8" cy="12" r="4" />
+  </svg>
+  <div class="app-shell" id="appShell" inert>
+    <!-- Top Swiss Utility Header -->
+    <header class="topbar">
+      <div class="brand-cluster">
+        <div class="brand-mark" aria-hidden="true">
+          <span class="dot"></span>
+          <span class="bar"></span>
+        </div>
+        <div>
+          <div class="brand-title-row">
+            <h1 class="brand-title">CHRONODESK PRO</h1>
+            <span class="version-tag">RCS // v4.0</span>
+          </div>
+          <p class="brand-sub">Multi-Phase Hackathon Engine, Live Timetable &amp; Always-On Desktop HUD</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <label class="sr-only" for="clockFaceSelect">Clock Face</label>
+        <select id="clockFaceSelect" class="control-select" title="Switch Clock Face (C)">
+          <option value="chrono">Swiss Chrono</option>
+          <option value="analog">Bauhaus Analog</option>
+          <option value="flip">Split-Flap</option>
+          <option value="orbital">Telemetry Orbital</option>
+        </select>
+
+        <label class="sr-only" for="tzSelect">Timezone</label>
+        <select id="tzSelect" class="control-select" title="Switch Timezone (Z)">
+          <option value="local">Local Time</option>
+          <option value="Asia/Kolkata">IST (UTC+5:30)</option>
+          <option value="UTC">UTC (Z)</option>
+          <option value="America/New_York">EST / EDT</option>
+          <option value="Europe/Berlin">CET / CEST</option>
+        </select>
+
+        <button type="button" class="btn btn-ghost" id="stageModeBtn" title="Stage / Projector Broadcast Mode (S)">
+          Stage Mode
+        </button>
+
+        <button type="button" class="btn btn-ghost" id="themeToggleBtn" title="Toggle Theme (T)">
+          <span id="themeLabel">Obsidian Studio</span>
+        </button>
+
+        <div class="sound-controls">
+          <button type="button" class="btn btn-ghost sound-toggle-btn" id="soundToggleBtn" aria-label="Enable sounds" aria-pressed="false" title="Enable schedule and sprint sounds">
+            <span class="sound-control-icon" id="soundToggleIcon" aria-hidden="true">♫</span>
+            <span class="sr-only" id="soundToggleText">Sound Off</span>
+          </button>
+          <label class="sound-volume-control" for="soundVolumeInput">
+            <span class="sr-only">Alert volume</span>
+            <input type="range" id="soundVolumeInput" min="10" max="100" step="5" value="80" aria-label="Alert volume" title="Alert volume" />
+            <output id="soundVolumeValue" for="soundVolumeInput">80%</output>
+          </label>
+          <button type="button" class="btn btn-ghost sound-test-btn" id="soundTestBtn" aria-label="Test sound" title="Play a preview chime even when alerts are off">
+            <span class="sound-control-icon" aria-hidden="true">▶</span>
+          </button>
+        </div>
+
+        <button type="button" class="btn btn-ghost" id="widgetToggleBtn" title="Compact HUD (W)">
+          Compact HUD
+        </button>
+
+        <div id="authCluster" class="auth-cluster">
+          <span class="mono-pill" id="userBadge">Local Only</span>
+          <button type="button" class="btn btn-ghost" id="githubLoginBtn">Sign in with GitHub</button>
+          <button type="button" class="btn btn-ghost hidden" id="logoutBtn">Sign out</button>
+          <span class="auth-status" id="authStatus" role="status" aria-live="polite"></span>
+        </div>
+
+        <button type="button" class="profile-menu-btn" id="profileMenuBtn" aria-haspopup="dialog" aria-controls="profileGate" title="Manage profiles and cloud sync">
+          <span class="profile-avatar profile-avatar-small" id="headerProfileAvatar" aria-hidden="true"></span>
+          <span class="profile-menu-name" id="headerProfileName">Local profile</span>
+          <span class="profile-menu-chevron" aria-hidden="true">⌄</span>
+        </button>
+
+        <button type="button" class="btn btn-primary" id="openModalBtn" title="Add Task or Event (N)">
+          + New Entry
+        </button>
+      </div>
+    </header>
+
+    <!-- Bento Command Grid -->
+    <main class="bento-grid" id="mainDashboard">
+      <!-- Live Clock & Spotlight Card -->
+      <section class="card clock-card">
+        <div class="card-head">
+          <span class="eyebrow">LIVE SYSTEM TIME</span>
+          <span class="mono-pill" id="dateReadout">THU, NOV 26, 2026</span>
+        </div>
+
+        <div class="clock-stage" id="clockStage"></div>
+
+        <div class="spotlight-box" id="spotlightBox">
+          <div class="spotlight-meta">
+            <span class="status-badge" id="spotlightBadge">STANDBY</span>
+            <span class="mono-text" id="spotlightCountdown">--:--:--</span>
+          </div>
+          <div class="spotlight-title" id="spotlightTitle">No active task right now</div>
+          <div class="progress-track" aria-hidden="true">
+            <div class="progress-fill" id="spotlightProgress" style="width: 0%"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Focus Sprint Timer Card -->
+      <section class="card sprint-card">
+        <div class="card-head">
+          <span class="eyebrow">SPRINT FOCUS TIMER</span>
+          <span class="mono-pill accent-pill" id="sprintStatus">READY</span>
+        </div>
+
+        <div class="sprint-readout mono-num" id="sprintDisplay">25:00</div>
+
+        <div class="preset-row">
+          <button type="button" class="chip active" data-minutes="25">25m Sprint</button>
+          <button type="button" class="chip" data-minutes="50">50m Deep</button>
+          <button type="button" class="chip" data-minutes="5">5m Reset</button>
+        </div>
+
+        <div class="sprint-actions">
+          <button type="button" class="btn btn-primary full-width" id="sprintToggleBtn">Start Sprint</button>
+          <button type="button" class="btn btn-ghost" id="sprintResetBtn">Reset</button>
+        </div>
+      </section>
+
+      <div class="wireframe-widget" id="wireframeWidget" role="img" aria-label="Interactive 3D wireframe. Move your pointer over it to rotate the shape.">
+        <canvas id="wireframeCanvas" aria-hidden="true"></canvas>
+        <div class="wireframe-caption" aria-hidden="true">
+          <span>POINTER FIELD</span>
+          <span>3D / ACTIVE</span>
+        </div>
+      </div>
+
+      <!-- Pinned Hackathon & Deadline Radar -->
+      <section class="card radar-card span-2">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">PINNED RADAR</span>
+            <h2 class="card-title">Hackathons &amp; Critical Deadlines</h2>
+          </div>
+          <span class="mono-text muted" id="radarCount">0 PINNED</span>
+        </div>
+
+        <div class="radar-grid" id="radarGrid"></div>
+      </section>
+
+      <!-- Quick Templates & Data Ops -->
+      <section class="card ops-card">
+        <div class="card-head">
+          <span class="eyebrow">QUICK DEPLOY &amp; SYNC</span>
+          <span class="mono-text muted">1-CLICK</span>
+        </div>
+
+        <div class="template-stack">
+          <button type="button" class="template-btn" data-preset="hackathon">
+            <strong>Hackathon Build Block</strong>
+            <span>90m • Pinned Radar</span>
+          </button>
+          <button type="button" class="template-btn" data-preset="dsa">
+            <strong>DSA &amp; Problem Solving</strong>
+            <span>60m • Coding / DSA</span>
+          </button>
+          <button type="button" class="template-btn" data-preset="submission">
+            <strong>Submission &amp; Demo Check</strong>
+            <span>30m • Deadline</span>
+          </button>
+        </div>
+
+        <div class="io-row">
+          <button type="button" class="btn btn-ghost" id="exportIcsBtn">Export .ICS</button>
+          <label class="btn btn-ghost file-label">
+            Import .ICS
+            <input type="file" id="icsInput" accept=".ics,text/calendar" hidden />
+          </label>
+          <label class="btn btn-ghost file-label">
+            Extract from Photo
+            <input type="file" id="photoInput" accept="image/*" hidden />
+          </label>
+        </div>
+        <p class="photo-privacy-note" id="icsImportStatus" role="status" aria-live="polite">Import an .ics calendar file, including the Gmail export from Drive.</p>
+        <p class="photo-privacy-note">Photo text is processed in your browser. OCR engine and English language data load from the internet; the image itself is not uploaded.</p>
+        <div class="photo-import-preview hidden" id="photoImportPreview">
+          <div class="photo-import-status" id="photoImportStatus" role="status" aria-live="polite">Preparing photo…</div>
+          <img class="photo-preview-image hidden" id="photoPreviewImage" alt="Selected schedule photo preview" />
+          <div class="photo-candidate-list" id="photoCandidateList"></div>
+          <details class="photo-ocr-details hidden" id="photoOcrDetails">
+            <summary>Review recognized text</summary>
+            <pre id="photoOcrText"></pre>
+          </details>
+          <div class="photo-import-actions">
+            <button type="button" class="btn btn-ghost compact-btn" id="cancelPhotoImportBtn">Cancel</button>
+            <button type="button" class="btn btn-primary compact-btn" id="addPhotoEntriesBtn" disabled>Add selected events</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Multi-Phase Hackathon Engine -->
+      <section class="card phases-card span-2">
+        <div class="card-head wrap-head">
+          <div>
+            <span class="eyebrow">MULTI-PHASE ENGINE</span>
+            <h2 class="card-title">Hackathon Stage Progression &amp; Rules</h2>
+          </div>
+          <div class="phase-controls">
+            <button type="button" class="btn btn-ghost compact-btn" id="prevPhaseBtn">&larr; Prev</button>
+            <button type="button" class="btn btn-primary compact-btn" id="nextPhaseBtn">Advance Stage &rarr;</button>
+          </div>
+        </div>
+
+        <div class="phase-stepper" id="phaseStepper"></div>
+        <div class="phase-rule-box" id="phaseRuleBox"></div>
+      </section>
+
+      <!-- Submission Readiness Checklist -->
+      <section class="card checklist-card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">DELIVERABLE GATE</span>
+            <h2 class="card-title">Submission Readiness</h2>
+          </div>
+          <span class="mono-pill" id="readinessScore">0/5 READY</span>
+        </div>
+
+        <div class="checklist-items" id="checklistItems"></div>
+
+        <div class="add-inline">
+          <input type="text" id="newChecklistInput" class="search-input full-width" placeholder="Add deliverable item..." />
+          <button type="button" class="btn btn-ghost compact-btn" id="addChecklistBtn">Add</button>
+        </div>
+      </section>
+
+      <!-- Team Track & Role Board -->
+      <section class="card team-card span-2">
+        <div class="card-head wrap-head">
+          <div>
+            <span class="eyebrow">TEAM TRACKS &amp; BLOCKERS</span>
+            <h2 class="card-title">Squad Ownership &amp; Status</h2>
+          </div>
+          <form class="inline-form" id="roleForm">
+            <input type="text" id="roleNameInput" class="search-input" placeholder="Owner / Track (e.g., AI / Backend)" required />
+            <input type="text" id="roleTaskInput" class="search-input" placeholder="Current sprint focus..." required />
+            <select id="roleStateSelect" class="control-select">
+              <option value="Building">Building</option>
+              <option value="Testing">Testing</option>
+              <option value="Blocked">Blocked</option>
+              <option value="Done">Done</option>
+            </select>
+            <button type="submit" class="btn btn-primary compact-btn">+ Track</button>
+          </form>
+        </div>
+
+        <div class="team-grid" id="teamGrid"></div>
+      </section>
+
+      <!-- GitHub Commit Velocity -->
+      <section class="card github-card span-2">
+        <div class="card-head wrap-head">
+          <div>
+            <span class="eyebrow">GITHUB &amp; COMMIT VELOCITY SYNC</span>
+            <h2 class="card-title">Repository Activity</h2>
+          </div>
+          <span class="mono-text muted" id="githubSyncStatus" role="status" aria-live="polite">Not synced</span>
+        </div>
+
+        <form class="github-sync-form" id="githubSyncForm">
+          <label class="sr-only" for="githubRepoInput">GitHub repository</label>
+          <input type="text" id="githubRepoInput" class="search-input" placeholder="owner/repository" autocomplete="off" required />
+          <label class="sr-only" for="githubTokenInput">GitHub personal access token (optional)</label>
+          <input type="password" id="githubTokenInput" class="search-input" placeholder="Token for private repos (optional)" autocomplete="off" spellcheck="false" />
+          <button type="submit" class="btn btn-primary" id="githubSyncBtn">Sync commits</button>
+        </form>
+        <p class="github-token-note">Private repos: provide a token with read-only Contents access. It is sent only to api.github.com and is never saved.</p>
+
+        <div class="github-metrics" aria-live="polite">
+          <div class="github-metric">
+            <span class="eyebrow">LAST 7 DAYS</span>
+            <strong class="mono-num" id="githubCurrentCount">—</strong>
+            <span class="muted">commits</span>
+          </div>
+          <div class="github-metric">
+            <span class="eyebrow">PREVIOUS 7 DAYS</span>
+            <strong class="mono-num" id="githubPreviousCount">—</strong>
+            <span class="muted">commits</span>
+          </div>
+          <div class="github-metric">
+            <span class="eyebrow">VELOCITY</span>
+            <strong class="mono-num" id="githubVelocity">—</strong>
+            <span class="muted">change vs prior week</span>
+          </div>
+          <div class="github-metric">
+            <span class="eyebrow">DAILY AVERAGE</span>
+            <strong class="mono-num" id="githubDailyAverage">—</strong>
+            <span class="muted">commits / day</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="github-section-label">14-DAY ACTIVITY</div>
+          <div class="github-activity-chart" id="githubActivityChart" aria-label="Daily commit activity for the last 14 days"></div>
+        </div>
+
+        <div class="github-recent">
+          <div class="github-section-label">RECENT COMMITS</div>
+          <div class="github-commit-list" id="githubCommitList">
+            <div class="muted">Sync a repository to see recent commits.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Conflict & Buffer Diagnostics -->
+      <section class="card diag-card">
+        <div class="card-head">
+          <div>
+            <span class="eyebrow">SCHEDULE DIAGNOSTICS</span>
+            <h2 class="card-title">Overlaps &amp; Buffers</h2>
+          </div>
+          <span class="mono-text muted" id="conflictCount">0 ISSUES</span>
+        </div>
+        <div class="diag-list" id="diagList"></div>
+      </section>
+
+      <!-- Daily Timetable & Upcoming Events -->
+      <section class="card timetable-card span-3">
+        <div class="card-head wrap-head">
+          <div>
+            <span class="eyebrow">SCHEDULE &amp; TIMELINE</span>
+            <h2 class="card-title">Daily Timetable &amp; Upcoming Events</h2>
+          </div>
+
+          <div class="filter-bar">
+            <input type="search" id="searchInput" class="search-input" placeholder="Filter tasks or events..." />
+            <div class="seg-group" id="filterTabs">
+              <button type="button" class="seg-btn active" data-filter="all">All</button>
+              <button type="button" class="seg-btn" data-filter="active">Live / Next</button>
+              <button type="button" class="seg-btn" data-filter="done">Done</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="task-list" id="taskList"></div>
+      </section>
+    </main>
+
+    <!-- Full-Screen Stage / Projector Broadcast Overlay -->
+    <section class="stage-overlay hidden" id="stageOverlay" role="region" aria-label="Stage mode" tabindex="-1">
+      <canvas class="stage-wireframe-background" id="stageWireframeCanvas" aria-hidden="true"></canvas>
+      <div class="stage-top">
+        <div class="stage-brand">
+          <span class="eyebrow">CHRONODESK PRO <span aria-hidden="true">/</span> STAGE MODE</span>
+          <span class="stage-date" id="stageDate">--</span>
+        </div>
+        <div class="stage-actions">
+          <button type="button" class="btn btn-ghost" id="exitStageBtn">Exit Stage Mode <kbd>Esc</kbd></button>
+        </div>
+      </div>
+      <div class="stage-center">
+        <div class="stage-time-panel">
+          <span class="stage-time-label" id="stageTimeLabel">LIVE LOCAL TIME</span>
+          <div class="stage-clock mono-num" id="stageClock">00:00:00</div>
+          <span class="stage-time-hint">TIME REMAINING UPDATES LIVE</span>
+        </div>
+        <section class="stage-event-panel" aria-label="Current schedule spotlight">
+          <div class="stage-event-heading">
+            <span class="stage-status standby" id="stageStatus" role="status" aria-live="polite">STANDBY</span>
+            <span class="stage-phase" id="stagePhase">PHASE 02 // BUILD SPRINT</span>
+          </div>
+          <div class="stage-spotlight" id="stageSpotlight">No upcoming events</div>
+          <div class="stage-event-meta" id="stageEventMeta">Your schedule is clear</div>
+          <div class="stage-countdown mono-num" id="stageCountdown">STANDBY</div>
+          <div class="stage-progress-track hidden" id="stageProgressTrack" role="progressbar" aria-label="Current event progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div class="stage-progress-fill" id="stageProgress"></div>
+          </div>
+        </section>
+      </div>
+      <div class="stage-footer">
+        <span id="stageHint">Press Esc or S to exit Stage Mode</span>
+        <span>LIVE TIMETABLE <span aria-hidden="true">/</span> BROADCAST DISPLAY</span>
+      </div>
+    </section>
+
+    <!-- Always-On Compact Desktop HUD -->
+    <aside class="hud-bar hidden" id="compactHud" aria-live="polite">
+      <div class="hud-left">
+        <span class="live-dot"></span>
+        <span class="mono-num hud-clock" id="hudClock">12:15:00</span>
+        <span class="hud-divider">/</span>
+        <strong class="hud-task" id="hudTask">No active task</strong>
+      </div>
+      <div class="hud-right">
+        <span class="mono-num hud-timer" id="hudCountdown">--:--</span>
+        <button type="button" class="btn btn-ghost compact-btn" id="hudAddBtn">+ Task</button>
+        <button type="button" class="btn btn-primary compact-btn" id="hudExpandBtn">Expand</button>
+      </div>
+    </aside>
+  </div>
+
+  <div class="profile-gate hidden" id="profileGate" role="dialog" aria-modal="true" aria-labelledby="profileGateTitle" inert>
+    <section class="profile-dialog">
+      <div class="profile-gate-brand">
+        <div class="brand-mark" aria-hidden="true"><span class="dot"></span><span class="bar"></span></div>
+        <span class="eyebrow">CHRONODESK PRO // PROFILES &amp; CLOUD SYNC</span>
+      </div>
+      <h2 id="profileGateTitle">Choose your profile</h2>
+      <p class="profile-gate-copy" id="profileGateIntro">Your profile and schedule stay in this browser. Profiles are not password-protected and do not sync to the cloud.</p>
+
+      <div class="profile-list" id="profileList"></div>
+      <p class="profile-empty hidden" id="profileEmpty">No profiles yet. Create one to start your workspace.</p>
+
+      <div class="profile-actions">
+        <button type="button" class="btn btn-primary" id="profileCreateBtn">Create profile</button>
+        <button type="button" class="btn btn-ghost" id="cloudAuthBtn">Continue with GitHub</button>
+        <button type="button" class="btn btn-ghost" id="profileEditBtn" disabled>Edit current</button>
+        <button type="button" class="btn btn-ghost" id="profileSignOutBtn">Sign out of local profile</button>
+        <button type="button" class="btn btn-ghost hidden" id="profileCloseBtn">Close</button>
+      </div>
+      <p class="profile-status" id="profileManagerStatus" role="status" aria-live="polite"></p>
+      <p class="profile-status cloud-sync-status" id="cloudSyncStatus" role="status" aria-live="polite"></p>
+
+      <form class="profile-form hidden" id="profileForm">
+        <div class="profile-avatar-editor">
+          <span class="profile-avatar profile-avatar-large" id="profileAvatarPreview" aria-hidden="true"></span>
+          <div class="profile-avatar-actions">
+            <label class="btn btn-ghost file-label">
+              Choose photo
+              <input type="file" id="profileAvatarInput" accept="image/png,image/jpeg,image/webp" hidden />
+            </label>
+            <button type="button" class="btn btn-ghost compact-btn hidden" id="profileRemoveAvatarBtn">Remove photo</button>
+            <span class="photo-privacy-note">Square avatar, processed and stored only in this browser.</span>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="profileNameInput">Display name</label>
+          <input type="text" id="profileNameInput" maxlength="40" autocomplete="nickname" required placeholder="e.g. Alex Morgan" />
+        </div>
+        <p class="profile-status" id="profileStatus" role="status" aria-live="polite"></p>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="profileCancelFormBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="profileSaveBtn">Save profile</button>
+        </div>
+      </form>
+
+      <p class="profile-gate-footnote">Local profiles are stored in this browser. Sign in with GitHub to sync timetable entries through your Supabase account. Cloud access is protected by Supabase row-level security.</p>
+    </section>
+  </div>
+
+  <!-- Add / Edit Task Modal -->
+  <div class="modal-backdrop hidden" id="modalBackdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 id="modalTitle">New Timetable / Event Entry</h2>
+        <button type="button" class="icon-btn" id="closeModalBtn" aria-label="Close modal">&times;</button>
+      </div>
+
+      <form id="taskForm" class="task-form">
+        <input type="hidden" id="taskId" />
+
+        <div class="form-group">
+          <label for="taskTitle">Title</label>
+          <input type="text" id="taskTitle" required placeholder="e.g., Smart India Hackathon Prototype Sprint" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="taskCategory">Category</label>
+            <select id="taskCategory">
+              <option value="Hackathon">Hackathon</option>
+              <option value="Coding / DSA">Coding / DSA</option>
+              <option value="Deadline">Deadline / Submission</option>
+              <option value="Study">Classes / Study</option>
+              <option value="Personal">Personal</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="taskAlert">Pre-Alert</label>
+            <select id="taskAlert">
+              <option value="0">At start time</option>
+              <option value="15">15 mins before</option>
+              <option value="60">1 hour before</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label id="taskStartLabel" for="taskStart">Start Date &amp; Time</label>
+            <input type="datetime-local" id="taskStart" required />
+          </div>
+
+          <div class="form-group">
+            <label id="taskEndLabel" for="taskEnd">End Date &amp; Time</label>
+            <input type="datetime-local" id="taskEnd" required />
+          </div>
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="taskAllDay" />
+          <span>All-day event</span>
+        </label>
+
+        <div class="form-group">
+          <label for="taskNotes">Notes / Repo / Venue Link</label>
+          <input type="text" id="taskNotes" placeholder="Optional details, branch name, or submission URL" />
+        </div>
+
+        <label class="checkbox-row">
+          <input type="checkbox" id="taskPinned" />
+          <span>Pin to Hackathon &amp; Critical Deadline Radar</span>
+        </label>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-ghost" id="cancelModalBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Entry</button>
+        </div>
+      </form>
+    </div>
+  </div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+  
+</body>
+</html>
