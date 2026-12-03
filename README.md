@@ -27,3 +27,6 @@ Local profiles are only a convenience for separating workspaces on one browser. 
 
 
 The script searches up to 730 days of mail from Unstop and MLH. It exports only emails with a recognizable event title and date; unclear matches are skipped and counted in the Apps Script execution log. Registration dates are represented as all-day events. It stores event titles, dates, source, and email subject in the calendar file, not the email body. ChronoDesk skips events already imported from the same calendar UID. Recurring calendar events are not expanded.
+
+
+# Here is live demo https://amitjustfiles11.github.io/CHRONODESK-PRO/ ✅
