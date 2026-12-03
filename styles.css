@@ -55,8 +55,8 @@ body {
   height: 30px;
   border: 1px solid color-mix(in srgb, var(--accent-primary) 78%, transparent);
   border-radius: 50%;
-  background: color-mix(in srgb, var(--accent-primary) 20%, transparent);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--accent-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--accent-primary) 10%, transparent);
+  box-shadow: 0 0 18px color-mix(in srgb, var(--accent-primary) 40%, transparent);
   opacity: 0;
   pointer-events: none;
   transform: translate3d(var(--cursor-x, 0px), var(--cursor-y, 0px), 0) translate(-50%, -50%);
