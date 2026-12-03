@@ -1,6 +1,5 @@
-# ChronoDesk Pro v4.0
-
-A Swiss-grid Hackathon Command Center, Multi-Phase Engine, Live Timetable & Always-On Desktop HUD built with HTML, CSS, and Vanilla JavaScript.
+# ChronoDesk Pro v5.0
+<p style = "red" > A Swiss-grid Hackathon Command Center, Multi-Phase Engine, Live Timetable & Always-On Desktop HUD built with HTML, CSS, and Vanilla JavaScript</p>
 
 ## Features Included
 - **4 Live Clock Faces (`C`):** Swiss Chrono, Bauhaus Analog, Split-Flap, and Telemetry Orbital.
@@ -29,4 +28,18 @@ Local profiles are only a convenience for separating workspaces on one browser. 
 The script searches up to 730 days of mail from Unstop and MLH. It exports only emails with a recognizable event title and date; unclear matches are skipped and counted in the Apps Script execution log. Registration dates are represented as all-day events. It stores event titles, dates, source, and email subject in the calendar file, not the email body. ChronoDesk skips events already imported from the same calendar UID. Recurring calendar events are not expanded.
 
 
-# Here is live demo https://amitjustfiles11.github.io/CHRONODESK-PRO/ ✅
+### <img src="https://img.shields.io/badge/TRY DEMO-link-red">  https://amitjustfiles11.github.io/CHRONODESK-PRO/ ✅
+<p align="center">   <img src="https://commons.wikimedia.org/wiki/Special:Redirect/file/Clock.gif" width="180" alt="Animated Clock"> </p>
+
+<h3 align="center">Keep your important event secure </h3>
+
+<p align="center">
+  A modern desktop-inspired  experience.
+</p><p align="center">
+  <img src="https://img.shields.io/badge/Status-Active-success">
+  <img src="https://img.shields.io/badge/HTML-5-orange">
+  <img src="https://img.shields.io/badge/CSS-3-blue">
+  <img src="https://img.shields.io/badge/JavaScript-Vanilla-yellow">
+</p>
+
+
