@@ -12,6 +12,7 @@ A Swiss-grid Hackathon Command Center, Multi-Phase Engine, Live Timetable & Alwa
 - **Schedule Diagnostics:** Automatic detection of overlapping blocks and tight (<10 min) transition buffers.
 - **GitHub & Commit Velocity Sync:** Compare a repository's latest 7-day commit count with the previous week, view a 14-day activity chart, and open recent commits. Public repositories work without credentials; private repositories require a GitHub token with read-only Contents access. The token is sent directly to GitHub and is never persisted.
 - **Stage Mode (`S`) & Compact HUD (`W`):** High-contrast projector layout with live/up-next status and event progress, plus a compact bottom-right desktop HUD.
+- **Spring-Following Pointer Accent:** A subtle cursor-following ring uses spring motion on mouse input and stays disabled on touch devices.
 - **Scroll-Driven SVG Traces:** Mirrored progress lines draw in both page gutters as you scroll; hidden on mobile and for reduced-motion preferences.
 - **Interactive 3D Wireframe:** Pointer position anywhere in the viewport rotates the glowing wireframe in the open top-right panel and as a subdued Stage Mode background; the dashboard panel hides on narrower screens.
 - **Photo Schedule Extraction:** Run English OCR locally in the browser, review detected events, then add selected dates and events to the timetable. Dates without a time become all-day entries; the image itself is never uploaded.

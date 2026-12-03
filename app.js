@@ -983,6 +983,84 @@ function initWireframe() {
   scheduleRender();
 }
 
+function initSpringCursor() {
+  const cursor = el("springCursor");
+  if (!cursor) return;
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const stiffness = 170;
+  const damping = 10;
+  const mass = 3.9;
+  let x = 0;
+  let y = 0;
+  let velocityX = 0;
+  let velocityY = 0;
+  let targetX = 0;
+  let targetY = 0;
+  let frameId = 0;
+  let lastFrameTime = 0;
+  let initialized = false;
+
+  function renderPosition() {
+    cursor.style.setProperty("--cursor-x", `${x}px`);
+    cursor.style.setProperty("--cursor-y", `${y}px`);
+  }
+
+  function animate(timestamp) {
+    frameId = 0;
+    const delta = Math.min((timestamp - (lastFrameTime || timestamp)) / 1000, 0.032);
+    lastFrameTime = timestamp;
+
+    velocityX += ((stiffness * (targetX - x) - damping * velocityX) / mass) * delta;
+    velocityY += ((stiffness * (targetY - y) - damping * velocityY) / mass) * delta;
+    x += velocityX * delta;
+    y += velocityY * delta;
+    renderPosition();
+
+    if (Math.abs(targetX - x) > 0.1 || Math.abs(targetY - y) > 0.1 ||
+        Math.abs(velocityX) > 0.1 || Math.abs(velocityY) > 0.1) {
+      frameId = window.requestAnimationFrame(animate);
+    } else {
+      x = targetX;
+      y = targetY;
+      velocityX = 0;
+      velocityY = 0;
+      renderPosition();
+      lastFrameTime = 0;
+    }
+  }
+
+  function handlePointerMove(event) {
+    if (event.pointerType !== "mouse") return;
+    targetX = event.clientX;
+    targetY = event.clientY;
+    cursor.classList.add("is-visible");
+
+    if (!initialized || reducedMotion.matches) {
+      x = targetX;
+      y = targetY;
+      velocityX = 0;
+      velocityY = 0;
+      initialized = true;
+      renderPosition();
+      return;
+    }
+
+    if (!frameId) frameId = window.requestAnimationFrame(animate);
+  }
+
+  function handlePointerOut(event) {
+    if (event.relatedTarget) return;
+    cursor.classList.remove("is-visible");
+    if (frameId) window.cancelAnimationFrame(frameId);
+    frameId = 0;
+    lastFrameTime = 0;
+  }
+
+  window.addEventListener("pointermove", handlePointerMove, { passive: true });
+  window.addEventListener("pointerout", handlePointerOut);
+}
+
 function profileInitials(name) {
   const parts = String(name || "My Profile").trim().split(/\s+/).filter(Boolean);
   return parts.slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "MP";
@@ -2949,5 +3027,6 @@ renderProfileManager();
 if (!activeProfile) openProfileManager();
 initScrollTrace();
 initWireframe();
+initSpringCursor();
 setInterval(tick, 1000);
 initializeSupabaseAuth();
