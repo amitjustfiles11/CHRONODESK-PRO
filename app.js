@@ -96,6 +96,24 @@ const notifiedKeys = new Set();
 
 const el = (id) => document.getElementById(id);
 
+function setClockSettingsOpen(open) {
+  const settings = el("clockSettings");
+  const toggle = el("clockSettingsToggle");
+  const menu = el("clockSettingsMenu");
+  settings.classList.toggle("is-open", open);
+  toggle.setAttribute("aria-expanded", String(open));
+  menu.setAttribute("aria-hidden", String(!open));
+  menu.inert = !open;
+}
+
+function updateClockSettingsSummary() {
+  const clockFace = el("clockFaceSelect");
+  const timezone = el("tzSelect");
+  const clockFaceLabel = clockFace.selectedOptions[0]?.textContent || "Swiss Chrono";
+  const timezoneLabel = timezone.selectedOptions[0]?.textContent || "Local Time";
+  el("clockSettingsSummary").textContent = `${clockFaceLabel} · ${timezoneLabel}`;
+}
+
 function profileStorageKey(key, profile = activeProfile) {
   if (!profile) throw new Error("Choose a local profile before saving ChronoDesk data.");
   return `${key}__${profile.id}`;
@@ -509,6 +527,7 @@ function applyPrefs() {
   el("themeLabel").textContent = prefs.theme === "obsidian" ? "Atelier Daylight" : "Obsidian Studio";
   el("clockFaceSelect").value = prefs.clockFace || "chrono";
   el("tzSelect").value = prefs.timezone || "local";
+  updateClockSettingsSummary();
   renderSoundToggle();
   setCompactHud(Boolean(prefs.hudCompact));
   setStageMode(Boolean(prefs.stageMode));
@@ -1089,15 +1108,10 @@ function updateProfileButton() {
 
 function updateAuthCluster() {
   const signedIn = Boolean(supabaseUser);
-  const identity = supabaseUser?.user_metadata?.user_name || supabaseUser?.email;
   const isHttpPage = ["http:", "https:"].includes(window.location.protocol);
-  el("userBadge").textContent = signedIn
-    ? `Online${identity ? ` · ${identity}` : ""}`
-    : githubOAuthEnabled === false
-      ? "GitHub Disabled"
-      : isHttpPage
-        ? "Local Only"
-        : "Serve over HTTP";
+  el("userBadge").textContent = "LIVE";
+  el("userBadge").classList.toggle("hidden", !signedIn);
+  el("userBadge").classList.toggle("is-live", signedIn);
   el("userBadge").title = signedIn && supabaseUser.email ? `Signed in as ${supabaseUser.email}` : "";
   el("githubLoginBtn").classList.toggle("hidden", signedIn);
   el("githubLoginBtn").disabled = !supabaseConfigured || githubOAuthEnabled === false;
@@ -1922,6 +1936,7 @@ function renderTasks(now) {
           </div>
         </div>
         <div class="task-actions">
+          <button type="button" class="btn btn-ghost compact-btn pin-toggle-btn ${item.pinned ? "is-pinned" : ""}" data-pin-id="${escapeHtml(item.id)}" aria-label="${item.pinned ? "Unpin" : "Pin"} ${escapeHtml(item.title)}" aria-pressed="${Boolean(item.pinned)}" title="${item.pinned ? "Remove from" : "Add to"} Hackathon &amp; Critical Deadline Radar">${item.pinned ? "Unpin" : "Pin"}</button>
           <button type="button" class="btn btn-ghost compact-btn" onclick="openEditModal('${item.id}')">Edit</button>
           <button type="button" class="btn btn-ghost compact-btn" onclick="deleteEntry('${item.id}')">Del</button>
         </div>
@@ -2590,6 +2605,12 @@ window.toggleDone = (id) => {
   tick();
 };
 
+window.togglePinned = (id) => {
+  entries = entries.map((e) => (e.id === id ? { ...e, pinned: !e.pinned } : e));
+  saveEntries();
+  tick();
+};
+
 window.deleteEntry = (id) => {
   entries = entries.filter((e) => e.id !== id);
   saveEntries();
@@ -2728,13 +2749,23 @@ el("soundTestBtn").addEventListener("click", () => void playAlertSound("test", t
 el("clockFaceSelect").addEventListener("change", (e) => {
   prefs.clockFace = e.target.value;
   savePrefs();
+  updateClockSettingsSummary();
   tick();
 });
 
 el("tzSelect").addEventListener("change", (e) => {
   prefs.timezone = e.target.value;
   savePrefs();
+  updateClockSettingsSummary();
   tick();
+});
+
+el("clockSettingsToggle").addEventListener("click", () => {
+  setClockSettingsOpen(el("clockSettingsToggle").getAttribute("aria-expanded") !== "true");
+});
+
+document.addEventListener("click", (e) => {
+  if (!el("clockSettings").contains(e.target)) setClockSettingsOpen(false);
 });
 
 el("stageModeBtn").addEventListener("click", () => setStageMode(true));
@@ -2816,6 +2847,12 @@ el("taskForm").addEventListener("submit", (e) => {
   saveEntries();
   closeModal();
   tick();
+});
+
+el("taskList").addEventListener("click", (e) => {
+  if (!(e.target instanceof Element)) return;
+  const pinButton = e.target.closest("[data-pin-id]");
+  if (pinButton) window.togglePinned(pinButton.dataset.pinId);
 });
 
 el("taskAllDay").addEventListener("change", updateTaskDateLabels);
@@ -2987,6 +3024,11 @@ el("githubSyncForm").addEventListener("submit", async (e) => {
 });
 
 document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && el("clockSettingsToggle").getAttribute("aria-expanded") === "true") {
+    setClockSettingsOpen(false);
+    el("clockSettingsToggle").focus();
+    return;
+  }
   if (!el("profileGate").classList.contains("hidden")) {
     if (e.key === "Escape" && activeProfile) closeProfileManager();
     return;

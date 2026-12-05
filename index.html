@@ -55,29 +55,43 @@
         <div>
           <div class="brand-title-row">
             <h1 class="brand-title">CHRONODESK PRO</h1>
-            <span class="version-tag">RCS // v4.0</span>
+            <span class="version-tag">RCS // v5.0</span>
           </div>
           <p class="brand-sub">Multi-Phase Hackathon Engine, Live Timetable &amp; Always-On Desktop HUD</p>
         </div>
       </div>
 
       <div class="topbar-controls">
-        <label class="sr-only" for="clockFaceSelect">Clock Face</label>
-        <select id="clockFaceSelect" class="control-select" title="Switch Clock Face (C)">
-          <option value="chrono">Swiss Chrono</option>
-          <option value="analog">Bauhaus Analog</option>
-          <option value="flip">Split-Flap</option>
-          <option value="orbital">Telemetry Orbital</option>
-        </select>
+        <div class="merged-selects" id="clockSettings">
+          <button type="button" class="btn btn-ghost merged-selects-trigger" id="clockSettingsToggle" aria-expanded="false" aria-controls="clockSettingsMenu" title="Clock face and timezone settings">
+            <span id="clockSettingsSummary">Swiss Chrono · Local Time</span>
+            <span class="merged-selects-chevron" aria-hidden="true"></span>
+          </button>
+          <div class="merged-selects-menu" id="clockSettingsMenu" aria-hidden="true" inert>
+            <div class="merged-selects-content">
+              <div class="merged-select-group">
+                <label for="clockFaceSelect">Clock Face</label>
+                <select id="clockFaceSelect" class="control-select" title="Switch Clock Face (C)">
+                  <option value="chrono">Swiss Chrono</option>
+                  <option value="analog">Bauhaus Analog</option>
+                  <option value="flip">Split-Flap</option>
+                  <option value="orbital">Telemetry Orbital</option>
+                </select>
+              </div>
 
-        <label class="sr-only" for="tzSelect">Timezone</label>
-        <select id="tzSelect" class="control-select" title="Switch Timezone (Z)">
-          <option value="local">Local Time</option>
-          <option value="Asia/Kolkata">IST (UTC+5:30)</option>
-          <option value="UTC">UTC (Z)</option>
-          <option value="America/New_York">EST / EDT</option>
-          <option value="Europe/Berlin">CET / CEST</option>
-        </select>
+              <div class="merged-select-group">
+                <label for="tzSelect">Timezone</label>
+                <select id="tzSelect" class="control-select" title="Switch Timezone (Z)">
+                  <option value="local">Local Time</option>
+                  <option value="Asia/Kolkata">IST (UTC+5:30)</option>
+                  <option value="UTC">UTC (Z)</option>
+                  <option value="America/New_York">EST / EDT</option>
+                  <option value="Europe/Berlin">CET / CEST</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
 
         <button type="button" class="btn btn-ghost" id="stageModeBtn" title="Stage / Projector Broadcast Mode (S)">
           Stage Mode
@@ -107,7 +121,7 @@
         </button>
 
         <div id="authCluster" class="auth-cluster">
-          <span class="mono-pill" id="userBadge">Local Only</span>
+          <span class="mono-pill hidden" id="userBadge" aria-label="Signed in"></span>
           <button type="button" class="btn btn-ghost" id="githubLoginBtn">Sign in with GitHub</button>
           <button type="button" class="btn btn-ghost hidden" id="logoutBtn">Sign out</button>
           <span class="auth-status" id="authStatus" role="status" aria-live="polite"></span>
@@ -172,8 +186,8 @@
       <div class="wireframe-widget" id="wireframeWidget" role="img" aria-label="Interactive 3D wireframe. Move your pointer over it to rotate the shape.">
         <canvas id="wireframeCanvas" aria-hidden="true"></canvas>
         <div class="wireframe-caption" aria-hidden="true">
-          <span>POINTER FIELD</span>
-          <span>3D / ACTIVE</span>
+          <span></span>
+          <span>ᏗᏒᏖᏂ</span>
         </div>
       </div>
 
