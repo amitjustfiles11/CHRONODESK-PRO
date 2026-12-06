@@ -1582,6 +1582,8 @@ function initSpringCursor() {
 
 function initCursorReactiveGrid() {
   const header = document.querySelector(".topbar");
+  const motionButton = el("motionCursorEnableBtn");
+  const motionStatus = el("motionCursorStatus");
   const surfaces = [
     { canvas: el("pageGridCanvas"), context: el("pageGridCanvas")?.getContext("2d"), fixed: true },
     { canvas: el("topbarGridCanvas"), context: el("topbarGridCanvas")?.getContext("2d"), fixed: false }
@@ -1589,15 +1591,74 @@ function initCursorReactiveGrid() {
   if (!header || surfaces.some((surface) => !surface.canvas || !surface.context)) return;
 
   const cellSize = 18;
+  const orbRadius = 9;
   const trailDuration = 520;
   const trail = [];
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const coarsePointer = window.matchMedia("(hover: none) and (pointer: coarse)");
+  const anyCoarsePointer = window.matchMedia("(any-pointer: coarse)");
   let viewportWidth = 0;
   let viewportHeight = 0;
   let scale = 1;
   let frameId = 0;
   let pointer = null;
   let previousPointer = null;
+  let motionTarget = null;
+  let motionBaseline = null;
+  let motionRequested = false;
+  let motionActive = false;
+  let motionPermissionGranted = false;
+  let motionPermissionDenied = false;
+  let orientationListenerAttached = false;
+  let sensorTimeout = 0;
+
+  function isMobileInput() {
+    return coarsePointer.matches || (
+      window.innerWidth <= 760 &&
+      (anyCoarsePointer.matches || Number(navigator.maxTouchPoints) > 0)
+    );
+  }
+
+  function setMotionStatus(message, label, disabled = false) {
+    if (!motionButton || !motionStatus) return;
+    motionButton.textContent = label;
+    motionButton.disabled = disabled;
+    motionButton.setAttribute("aria-pressed", String(motionActive));
+    motionStatus.textContent = message;
+  }
+
+  function centerInHeader() {
+    const bounds = header.getBoundingClientRect();
+    return {
+      x: Math.max(orbRadius, Math.min(viewportWidth - orbRadius, bounds.left + bounds.width / 2)),
+      y: Math.max(orbRadius, Math.min(viewportHeight - orbRadius, bounds.top + bounds.height / 2))
+    };
+  }
+
+  function clearSensorTimeout() {
+    if (!sensorTimeout) return;
+    window.clearTimeout(sensorTimeout);
+    sensorTimeout = 0;
+  }
+
+  function detachOrientationListener() {
+    if (!orientationListenerAttached) return;
+    window.removeEventListener("deviceorientation", handleDeviceOrientation);
+    orientationListenerAttached = false;
+  }
+
+  function showTouchFallback(message) {
+    motionRequested = false;
+    motionActive = false;
+    motionBaseline = null;
+    motionTarget = null;
+    clearSensorTimeout();
+    detachOrientationListener();
+    pointer = centerInHeader();
+    previousPointer = null;
+    setMotionStatus(message, motionPermissionDenied ? "Motion Denied" : "Retry Motion", motionPermissionDenied);
+    scheduleRender();
+  }
 
   function getPalette() {
     return document.documentElement.dataset.theme === "obsidian"
@@ -1606,6 +1667,7 @@ function initCursorReactiveGrid() {
   }
 
   function scheduleRender() {
+    if (document.visibilityState === "hidden") return;
     if (frameId) return;
     if (reducedMotion.matches) {
       render(performance.now());
@@ -1629,6 +1691,12 @@ function initCursorReactiveGrid() {
       surface.canvas.width = Math.max(1, Math.round(bounds.width * scale));
       surface.canvas.height = Math.max(1, Math.round(bounds.height * scale));
       surface.context.setTransform(scale, 0, 0, scale, 0, 0);
+    }
+    if (pointer) {
+      pointer = {
+        x: Math.max(orbRadius, Math.min(viewportWidth - orbRadius, pointer.x)),
+        y: Math.max(orbRadius, Math.min(viewportHeight - orbRadius, pointer.y))
+      };
     }
     scheduleRender();
   }
@@ -1662,10 +1730,65 @@ function initCursorReactiveGrid() {
     surface.context.restore();
   }
 
+  function drawMotionNeighbors(surface, source, colors, strength) {
+    const column = Math.floor(source.x / cellSize);
+    const row = Math.floor(source.y / cellSize);
+    for (let rowOffset = -1; rowOffset <= 1; rowOffset += 1) {
+      for (let columnOffset = -1; columnOffset <= 1; columnOffset += 1) {
+        if (columnOffset === 0 && rowOffset === 0) continue;
+        const distanceSquared = columnOffset ** 2 + rowOffset ** 2;
+        const neighbor = {
+          x: (column + columnOffset) * cellSize + cellSize / 2,
+          y: (row + rowOffset) * cellSize + cellSize / 2
+        };
+        drawCell(surface, neighbor, colors, strength * (distanceSquared === 1 ? 0.22 : 0.11));
+      }
+    }
+  }
+
+  function drawMotionOrb(surface, source, colors) {
+    if (source.x < 0 || source.y < 0 || source.x > surface.width || source.y > surface.height) return;
+    const context = surface.context;
+    const glow = context.createRadialGradient(source.x - 2, source.y - 2, 0, source.x, source.y, orbRadius);
+    glow.addColorStop(0, "rgba(255, 255, 255, 0.92)");
+    glow.addColorStop(0.35, `${colors[0]}dd`);
+    glow.addColorStop(0.72, `${colors[1]}99`);
+    glow.addColorStop(1, `${colors[1]}00`);
+    context.save();
+    context.shadowColor = colors[0];
+    context.shadowBlur = 14;
+    context.fillStyle = glow;
+    context.beginPath();
+    context.arc(source.x, source.y, orbRadius, 0, Math.PI * 2);
+    context.fill();
+    context.restore();
+  }
+
+  function advanceMotionPointer(time) {
+    if (!motionActive || !motionTarget || !pointer) return false;
+    const easing = reducedMotion.matches ? 1 : 0.18;
+    const dx = motionTarget.x - pointer.x;
+    const dy = motionTarget.y - pointer.y;
+    if (Math.hypot(dx, dy) < 0.35) {
+      pointer = { ...motionTarget };
+      return false;
+    }
+    const next = { x: pointer.x + dx * easing, y: pointer.y + dy * easing };
+    if (
+      Math.floor(next.x / cellSize) !== Math.floor(pointer.x / cellSize) ||
+      Math.floor(next.y / cellSize) !== Math.floor(pointer.y / cellSize)
+    ) {
+      addTrailPoint(pointer, time);
+    }
+    pointer = next;
+    return !reducedMotion.matches && Math.hypot(motionTarget.x - pointer.x, motionTarget.y - pointer.y) >= 0.35;
+  }
+
   function render(time) {
     frameId = 0;
     const colors = getPalette();
     const liveTrail = [];
+    const motionAnimating = advanceMotionPointer(time);
 
     if (!reducedMotion.matches) {
       for (const point of trail) {
@@ -1689,16 +1812,24 @@ function initCursorReactiveGrid() {
         drawCell(surface, localize(point), colors, point.opacity * trailStrength);
       }
       if (pointer) {
-        drawCell(surface, localize(pointer), colors, activeStrength);
+        const localPointer = localize(pointer);
+        drawCell(surface, localPointer, colors, activeStrength);
+        if (isMobileInput()) {
+          drawMotionNeighbors(surface, localPointer, colors, activeStrength);
+          drawMotionOrb(surface, localPointer, colors);
+        }
       }
     }
 
-    if (trail.length && !reducedMotion.matches) {
+    if ((trail.length && !reducedMotion.matches) || motionAnimating) {
       frameId = window.requestAnimationFrame(render);
     }
   }
 
   function updatePointer(event) {
+    if (motionActive) return;
+    const mobile = isMobileInput();
+    if ((mobile && event.pointerType === "mouse") || (!mobile && event.pointerType === "touch")) return;
     const next = { x: event.clientX, y: event.clientY };
     const now = performance.now();
     const changedCell = previousPointer && (
@@ -1714,11 +1845,160 @@ function initCursorReactiveGrid() {
   }
 
   function endPointer(event) {
-    if (event?.type === "pointerup" && event.pointerType !== "touch") return;
+    if (motionActive) return;
+    const mobile = isMobileInput();
+    if (event?.type === "pointerup" && (!mobile || !["touch", "pen"].includes(event.pointerType))) return;
+    if (event?.type !== "pointerup" && mobile && event.pointerType === "mouse") return;
+    if (!mobile && event?.pointerType === "touch") return;
     addTrailPoint(previousPointer, performance.now());
-    pointer = null;
     previousPointer = null;
+    if (!mobile) pointer = null;
     scheduleRender();
+  }
+
+  function getScreenAngle() {
+    const rawAngle = Number(window.screen?.orientation?.angle ?? window.orientation ?? 0);
+    return ((Math.round(rawAngle / 90) * 90) % 360 + 360) % 360;
+  }
+
+  function applyDeadZone(value) {
+    const deadZone = 2.5;
+    return Math.sign(value) * Math.max(0, Math.abs(value) - deadZone);
+  }
+
+  function handleDeviceOrientation(event) {
+    if (document.visibilityState === "hidden" || !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) return;
+    clearSensorTimeout();
+
+    const angle = getScreenAngle();
+    if (!motionBaseline || motionBaseline.angle !== angle) {
+      motionBaseline = { beta: event.beta, gamma: event.gamma, angle };
+      motionActive = true;
+      pointer = { x: viewportWidth / 2, y: viewportHeight / 2 };
+      motionTarget = { ...pointer };
+      previousPointer = null;
+      setMotionStatus("Motion is active. Tilt your phone to move the glow.", "Disable Motion");
+      scheduleRender();
+      return;
+    }
+
+    let tiltX = applyDeadZone(event.gamma - motionBaseline.gamma);
+    let tiltY = applyDeadZone(event.beta - motionBaseline.beta);
+    if (angle === 90) [tiltX, tiltY] = [tiltY, -tiltX];
+    else if (angle === 180) {
+      tiltX = -tiltX;
+      tiltY = -tiltY;
+    } else if (angle === 270) [tiltX, tiltY] = [-tiltY, tiltX];
+
+    const horizontalRange = Math.max(0, viewportWidth / 2 - orbRadius - 2);
+    const verticalRange = Math.max(0, viewportHeight / 2 - orbRadius - 2);
+    const normalizedX = Math.max(-1, Math.min(1, tiltX / 28));
+    const normalizedY = Math.max(-1, Math.min(1, tiltY / 28));
+    motionTarget = {
+      x: viewportWidth / 2 + normalizedX * horizontalRange,
+      y: viewportHeight / 2 + normalizedY * verticalRange
+    };
+    scheduleRender();
+  }
+
+  function startSensorTimeout() {
+    clearSensorTimeout();
+    sensorTimeout = window.setTimeout(() => {
+      sensorTimeout = 0;
+      if (motionActive || document.visibilityState === "hidden") return;
+      showTouchFallback("No motion sensor data received. Touch the grid to move the glow.");
+    }, 3000);
+  }
+
+  async function enableMotionCursor() {
+    if (!isMobileInput() || !motionButton) return;
+    if (motionActive) {
+      motionActive = false;
+      motionRequested = false;
+      motionBaseline = null;
+      motionTarget = null;
+      clearSensorTimeout();
+      detachOrientationListener();
+      pointer = centerInHeader();
+      previousPointer = null;
+      setMotionStatus("Motion is off. Touch the grid to move the glow.", "Enable Motion");
+      scheduleRender();
+      return;
+    }
+    if (motionRequested || motionPermissionDenied) return;
+
+    const OrientationEvent = window.DeviceOrientationEvent;
+    if (!OrientationEvent || !window.isSecureContext) {
+      setMotionStatus(
+        window.isSecureContext
+          ? "Motion sensors are unavailable. Touch the grid to move the glow."
+          : "Motion requires a secure connection. Touch the grid to move the glow.",
+        "Motion Unavailable",
+        true
+      );
+      return;
+    }
+
+    motionRequested = true;
+    setMotionStatus("Waiting for motion permission…", "Connecting…", true);
+    try {
+      if (!motionPermissionGranted && typeof OrientationEvent.requestPermission === "function") {
+        const permission = await OrientationEvent.requestPermission();
+        if (permission !== "granted") {
+          motionPermissionDenied = true;
+          showTouchFallback("Motion permission was denied. Touch the grid to move the glow.");
+          return;
+        }
+      }
+
+      motionPermissionGranted = true;
+      if (document.visibilityState === "hidden") {
+        setMotionStatus("Motion is ready and will connect when you return.", "Connecting…", true);
+        return;
+      }
+      if (!orientationListenerAttached) {
+        window.addEventListener("deviceorientation", handleDeviceOrientation, { passive: true });
+        orientationListenerAttached = true;
+      }
+      setMotionStatus("Waiting for motion sensor data…", "Connecting…", true);
+      startSensorTimeout();
+    } catch (error) {
+      motionPermissionDenied = true;
+      const reason = error instanceof Error && error.name ? ` (${error.name})` : "";
+      showTouchFallback(`Motion permission failed${reason}. Touch the grid to move the glow.`);
+    }
+  }
+
+  function handleVisibilityChange() {
+    if (document.visibilityState === "hidden") {
+      motionActive = false;
+      motionBaseline = null;
+      motionTarget = null;
+      clearSensorTimeout();
+      detachOrientationListener();
+      pointer = null;
+      previousPointer = null;
+      trail.length = 0;
+      if (frameId) window.cancelAnimationFrame(frameId);
+      frameId = 0;
+      for (const surface of surfaces) {
+        surface.context.clearRect(0, 0, surface.width, surface.height);
+      }
+      return;
+    }
+
+    if (isMobileInput() && motionRequested && motionPermissionGranted) {
+      pointer = centerInHeader();
+      if (!orientationListenerAttached) {
+        window.addEventListener("deviceorientation", handleDeviceOrientation, { passive: true });
+        orientationListenerAttached = true;
+      }
+      setMotionStatus("Reconnecting to the motion sensor…", "Connecting…", true);
+      startSensorTimeout();
+    } else if (isMobileInput()) {
+      pointer = centerInHeader();
+      scheduleRender();
+    }
   }
 
   window.addEventListener("pointermove", updatePointer, { passive: true });
@@ -1728,16 +2008,9 @@ function initCursorReactiveGrid() {
   window.addEventListener("pointerup", endPointer, { passive: true });
   window.addEventListener("resize", resize, { passive: true });
   window.addEventListener("scroll", scheduleRender, { passive: true });
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState !== "hidden") return;
-    pointer = null;
-    previousPointer = null;
-    trail.length = 0;
-    if (frameId) window.cancelAnimationFrame(frameId);
-    frameId = 0;
-    for (const surface of surfaces) {
-      surface.context.clearRect(0, 0, surface.width, surface.height);
-    }
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+  motionButton?.addEventListener("click", () => {
+    void enableMotionCursor();
   });
 
   if ("ResizeObserver" in window) {
@@ -1748,6 +2021,11 @@ function initCursorReactiveGrid() {
     attributeFilter: ["data-theme"]
   });
   resize();
+  if (isMobileInput()) {
+    pointer = centerInHeader();
+    setMotionStatus("Tilt to move the glow, or touch the grid.", "Enable Motion");
+    scheduleRender();
+  }
 }
 
 function profileInitials(name) {

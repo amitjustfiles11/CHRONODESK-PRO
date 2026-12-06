@@ -406,6 +406,36 @@ body.intro-active {
   z-index: 1;
 }
 
+.motion-cursor-control {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 760px) and (any-pointer: coarse) {
+  .motion-cursor-control {
+    display: flex;
+    flex: 1 0 100%;
+    align-items: center;
+    gap: 9px;
+    min-width: 0;
+    padding: 7px 9px;
+    border: 1px solid var(--border-hairline);
+    border-radius: var(--radius-control);
+    background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  }
+
+  .topbar-controls .motion-cursor-control .btn {
+    flex: 0 0 auto;
+    width: auto;
+    min-height: 36px;
+  }
+
+  .motion-cursor-status {
+    color: var(--ink-secondary);
+    font-size: 0.68rem;
+    line-height: 1.35;
+  }
+}
+
 .profile-menu-btn {
   display: inline-flex;
   align-items: center;
