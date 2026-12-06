@@ -180,15 +180,29 @@
       <section class="card sprint-card">
         <div class="card-head">
           <span class="eyebrow">SPRINT FOCUS TIMER</span>
-          <span class="mono-pill accent-pill" id="sprintStatus">READY</span>
+          <div class="sprint-head-actions">
+            <span class="mono-pill accent-pill" id="sprintStatus">READY</span>
+            <button type="button" class="btn btn-ghost compact-btn" id="sprintEditBtn" aria-controls="sprintDurationEditor" aria-expanded="false">Edit timer</button>
+          </div>
         </div>
 
         <div class="sprint-readout mono-num" id="sprintDisplay">25:00</div>
+
+        <form class="sprint-duration-editor hidden" id="sprintDurationEditor">
+          <label for="sprintDurationInput">Duration in minutes</label>
+          <div class="sprint-duration-controls">
+            <input id="sprintDurationInput" type="number" min="1" max="240" step="1" inputmode="numeric" required />
+            <button type="submit" class="btn btn-primary compact-btn">Set duration</button>
+            <button type="button" class="btn btn-ghost compact-btn" id="sprintEditCancelBtn">Cancel</button>
+          </div>
+          <small>1–240 minutes. Setting a duration stops and resets the timer.</small>
+        </form>
 
         <div class="preset-row">
           <button type="button" class="chip active" data-minutes="25">25m Sprint</button>
           <button type="button" class="chip" data-minutes="50">50m Deep</button>
           <button type="button" class="chip" data-minutes="5">5m Reset</button>
+          <button type="button" class="chip hidden" id="sprintCustomPreset" data-minutes="">Custom</button>
         </div>
 
         <div class="sprint-actions">

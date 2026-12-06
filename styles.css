@@ -1072,6 +1072,46 @@ body.intro-active {
   padding: 8px 0;
 }
 
+.sprint-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sprint-duration-editor {
+  display: grid;
+  gap: 7px;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 12px;
+  background: var(--bg-subtle);
+}
+
+.sprint-duration-editor label,
+.sprint-duration-editor small {
+  color: var(--ink-secondary);
+  font-size: 0.75rem;
+}
+
+.sprint-duration-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.sprint-duration-controls input {
+  width: 76px;
+  min-width: 76px;
+  padding: 7px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-control);
+  background: var(--bg-canvas);
+  color: var(--ink-primary);
+  font: 600 0.85rem var(--font-mono);
+}
+
 .preset-row {
   display: flex;
   gap: 8px;

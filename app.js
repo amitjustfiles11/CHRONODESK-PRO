@@ -3196,9 +3196,46 @@ function ensureNotificationPermission() {
 }
 
 function renderSprint() {
+  const selectedMinutes = Number(prefs.sprintMinutes) || 25;
+  const presetChips = Array.from(document.querySelectorAll(".preset-row .chip:not(#sprintCustomPreset)"));
+  const selectedPreset = presetChips.find((chip) => Number(chip.dataset.minutes) === selectedMinutes);
+  const customChip = el("sprintCustomPreset");
+  customChip.dataset.minutes = String(selectedMinutes);
+  customChip.textContent = `${selectedMinutes}m Custom`;
+  customChip.classList.toggle("hidden", Boolean(selectedPreset));
+  presetChips.forEach((chip) => chip.classList.toggle("active", chip === selectedPreset));
+  customChip.classList.toggle("active", !selectedPreset);
+
   el("sprintDisplay").textContent = `${pad2(Math.floor(sprintSeconds / 60))}:${pad2(sprintSeconds % 60)}`;
   el("sprintStatus").textContent = sprintRunning ? "RUNNING" : "READY";
   el("sprintToggleBtn").textContent = sprintRunning ? "Pause" : "Start Sprint";
+}
+
+function setSprintDuration(minutes) {
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 240) {
+    throw new RangeError("Choose a timer duration from 1 to 240 whole minutes.");
+  }
+  clearInterval(sprintInterval);
+  sprintInterval = null;
+  sprintRunning = false;
+  prefs.sprintMinutes = minutes;
+  sprintSeconds = minutes * 60;
+  savePrefs();
+  renderSprint();
+}
+
+function setSprintEditorOpen(open) {
+  const editor = el("sprintDurationEditor");
+  const editButton = el("sprintEditBtn");
+  const wasOpen = editButton.getAttribute("aria-expanded") === "true";
+  editor.classList.toggle("hidden", !open);
+  editButton.setAttribute("aria-expanded", String(open));
+  if (open) {
+    el("sprintDurationInput").value = String(Number(prefs.sprintMinutes) || 25);
+    el("sprintDurationInput").focus();
+  } else if (wasOpen) {
+    editButton.focus();
+  }
 }
 
 function toggleSprint() {
@@ -3673,21 +3710,36 @@ el("searchInput").addEventListener("input", (e) => {
 
 document.querySelectorAll(".preset-row .chip").forEach((chip) => {
   chip.addEventListener("click", () => {
-    document.querySelectorAll(".preset-row .chip").forEach((c) => c.classList.remove("active"));
-    chip.classList.add("active");
-    clearInterval(sprintInterval);
-    sprintRunning = false;
     const mins = Number(chip.dataset.minutes);
-    prefs.sprintMinutes = mins;
-    sprintSeconds = mins * 60;
-    savePrefs();
-    renderSprint();
+    setSprintDuration(mins);
+    setSprintEditorOpen(false);
   });
+});
+
+el("sprintEditBtn").addEventListener("click", () => {
+  const isOpen = el("sprintEditBtn").getAttribute("aria-expanded") === "true";
+  setSprintEditorOpen(!isOpen);
+});
+el("sprintEditCancelBtn").addEventListener("click", () => setSprintEditorOpen(false));
+el("sprintDurationInput").addEventListener("input", (event) => {
+  event.currentTarget.setCustomValidity("");
+});
+el("sprintDurationEditor").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const input = el("sprintDurationInput");
+  try {
+    setSprintDuration(Number(input.value));
+    setSprintEditorOpen(false);
+  } catch (error) {
+    input.setCustomValidity(error.message);
+    input.reportValidity();
+  }
 });
 
 el("sprintToggleBtn").addEventListener("click", toggleSprint);
 el("sprintResetBtn").addEventListener("click", () => {
   clearInterval(sprintInterval);
+  sprintInterval = null;
   sprintRunning = false;
   sprintSeconds = (prefs.sprintMinutes || 25) * 60;
   renderSprint();
