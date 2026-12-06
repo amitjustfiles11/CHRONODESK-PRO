@@ -1,4 +1,4 @@
-const CACHE_NAME = "chronodesk-app-shell-v2";
+const CACHE_NAME = "chronodesk-app-shell-v7";
 const APP_SHELL = [
   "./",
   "./index.html",

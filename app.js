@@ -1580,6 +1580,176 @@ function initSpringCursor() {
   window.addEventListener("pointerout", handlePointerOut);
 }
 
+function initCursorReactiveGrid() {
+  const header = document.querySelector(".topbar");
+  const surfaces = [
+    { canvas: el("pageGridCanvas"), context: el("pageGridCanvas")?.getContext("2d"), fixed: true },
+    { canvas: el("topbarGridCanvas"), context: el("topbarGridCanvas")?.getContext("2d"), fixed: false }
+  ];
+  if (!header || surfaces.some((surface) => !surface.canvas || !surface.context)) return;
+
+  const cellSize = 18;
+  const trailDuration = 520;
+  const trail = [];
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  let viewportWidth = 0;
+  let viewportHeight = 0;
+  let scale = 1;
+  let frameId = 0;
+  let pointer = null;
+  let previousPointer = null;
+
+  function getPalette() {
+    return document.documentElement.dataset.theme === "obsidian"
+      ? ["#58a6ff", "#bc8cff", "#3fb950", "#39c5cf"]
+      : ["#2f6feb", "#8250df", "#1a7f37", "#0891b2"];
+  }
+
+  function scheduleRender() {
+    if (frameId) return;
+    if (reducedMotion.matches) {
+      render(performance.now());
+      return;
+    }
+    frameId = window.requestAnimationFrame(render);
+  }
+
+  function resize() {
+    scale = Math.min(window.devicePixelRatio || 1, 2);
+    viewportWidth = window.innerWidth;
+    viewportHeight = window.innerHeight;
+    const headerBounds = header.getBoundingClientRect();
+
+    for (const surface of surfaces) {
+      const bounds = surface.fixed
+        ? { width: viewportWidth, height: viewportHeight }
+        : headerBounds;
+      surface.width = bounds.width;
+      surface.height = bounds.height;
+      surface.canvas.width = Math.max(1, Math.round(bounds.width * scale));
+      surface.canvas.height = Math.max(1, Math.round(bounds.height * scale));
+      surface.context.setTransform(scale, 0, 0, scale, 0, 0);
+    }
+    scheduleRender();
+  }
+
+  function addTrailPoint(point, time) {
+    if (!point) return;
+    trail.push({ x: point.x, y: point.y, time });
+    if (trail.length > 18) trail.splice(0, trail.length - 18);
+  }
+
+  function drawCell(surface, source, colors, strength) {
+    const column = Math.floor(source.x / cellSize);
+    const row = Math.floor(source.y / cellSize);
+    if (column < 0 || row < 0 || column >= Math.ceil(surface.width / cellSize) ||
+        row >= Math.ceil(surface.height / cellSize) || strength <= 0) return;
+
+    const color = colors[(column * 7 + row * 13) % colors.length];
+    surface.context.save();
+    surface.context.globalAlpha = Math.min(1, strength);
+    surface.context.shadowColor = color;
+    surface.context.shadowBlur = surface.fixed
+      ? Math.min(6, strength * 14)
+      : Math.min(22, strength * 24);
+    surface.context.fillStyle = color;
+    surface.context.fillRect(
+      column * cellSize + 1,
+      row * cellSize + 1,
+      cellSize - 2,
+      cellSize - 2
+    );
+    surface.context.restore();
+  }
+
+  function render(time) {
+    frameId = 0;
+    const colors = getPalette();
+    const liveTrail = [];
+
+    if (!reducedMotion.matches) {
+      for (const point of trail) {
+        const opacity = 1 - (time - point.time) / trailDuration;
+        if (opacity > 0) liveTrail.push({ ...point, opacity });
+      }
+    }
+    trail.splice(0, trail.length, ...liveTrail);
+
+    const headerBounds = header.getBoundingClientRect();
+    for (const surface of surfaces) {
+      const bounds = surface.fixed
+        ? { left: 0, top: 0, width: viewportWidth, height: viewportHeight }
+        : headerBounds;
+      const activeStrength = surface.fixed ? 0.26 : 1;
+      const trailStrength = surface.fixed ? 0.05 : 0.2;
+      const localize = (point) => ({ x: point.x - bounds.left, y: point.y - bounds.top });
+      surface.context.clearRect(0, 0, surface.width, surface.height);
+
+      for (const point of liveTrail) {
+        drawCell(surface, localize(point), colors, point.opacity * trailStrength);
+      }
+      if (pointer) {
+        drawCell(surface, localize(pointer), colors, activeStrength);
+      }
+    }
+
+    if (trail.length && !reducedMotion.matches) {
+      frameId = window.requestAnimationFrame(render);
+    }
+  }
+
+  function updatePointer(event) {
+    const next = { x: event.clientX, y: event.clientY };
+    const now = performance.now();
+    const changedCell = previousPointer && (
+      Math.floor(next.x / cellSize) !== Math.floor(previousPointer.x / cellSize) ||
+      Math.floor(next.y / cellSize) !== Math.floor(previousPointer.y / cellSize)
+    );
+    if (changedCell) {
+      addTrailPoint(previousPointer, now);
+    }
+    pointer = next;
+    previousPointer = next;
+    scheduleRender();
+  }
+
+  function endPointer(event) {
+    if (event?.type === "pointerup" && event.pointerType !== "touch") return;
+    addTrailPoint(previousPointer, performance.now());
+    pointer = null;
+    previousPointer = null;
+    scheduleRender();
+  }
+
+  window.addEventListener("pointermove", updatePointer, { passive: true });
+  window.addEventListener("pointerdown", updatePointer, { passive: true });
+  window.addEventListener("pointerleave", endPointer, { passive: true });
+  window.addEventListener("pointercancel", endPointer, { passive: true });
+  window.addEventListener("pointerup", endPointer, { passive: true });
+  window.addEventListener("resize", resize, { passive: true });
+  window.addEventListener("scroll", scheduleRender, { passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "hidden") return;
+    pointer = null;
+    previousPointer = null;
+    trail.length = 0;
+    if (frameId) window.cancelAnimationFrame(frameId);
+    frameId = 0;
+    for (const surface of surfaces) {
+      surface.context.clearRect(0, 0, surface.width, surface.height);
+    }
+  });
+
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(resize).observe(header);
+  }
+  new MutationObserver(scheduleRender).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ["data-theme"]
+  });
+  resize();
+}
+
 function profileInitials(name) {
   const parts = String(name || "My Profile").trim().split(/\s+/).filter(Boolean);
   return parts.slice(0, 2).map((part) => part[0].toUpperCase()).join("") || "MP";
@@ -4236,6 +4406,7 @@ if (!activeProfile) openProfileManager();
 initScrollTrace();
 initWireframe();
 initSpringCursor();
+initCursorReactiveGrid();
 setInterval(tick, 1000);
 initializeSupabaseAuth();
 updateNetworkStatus();

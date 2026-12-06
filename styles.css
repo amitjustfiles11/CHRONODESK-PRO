@@ -5,6 +5,7 @@
   --ink-primary: #111214;
   --ink-secondary: #52555E;
   --border-hairline: #DCD9CE;
+  --grid-line: rgba(17, 18, 20, 0.065);
   --accent-primary: #FF4D1C;
   --accent-secondary: #1D4ED8;
   --accent-ink: #FFFFFF;
@@ -25,8 +26,10 @@ html[data-theme="obsidian"] {
   --ink-primary: #F4F5F7;
   --ink-secondary: #9CA3AF;
   --border-hairline: #282C36;
+  --grid-line: rgba(244, 245, 247, 0.075);
   --accent-primary: #C8FF00;
   --accent-secondary: #FF5A36;
+   --accent-secondary: #fb0000;
   --accent-ink: #0D0E11;
   --ok-color: #4ADE80;
   --warn-color: #FBBF24;
@@ -39,11 +42,24 @@ html[data-theme="obsidian"] {
 
 body {
   margin: 0;
-  background: var(--bg-canvas);
+  background-color: var(--bg-canvas);
   color: var(--ink-primary);
   font-family: var(--font-sans);
   line-height: 1.45;
   transition: background-color 180ms ease, color 180ms ease;
+}
+
+.page-grid-canvas {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  pointer-events: none;
 }
 
 .spring-cursor {
@@ -356,16 +372,38 @@ body.intro-active {
 }
 
 .topbar {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  background: var(--bg-surface);
+  background-color: var(--bg-surface);
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: 1px 1px, 1px 1px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-card);
   margin-bottom: 18px;
+}
+
+.topbar-grid-canvas {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.topbar > :not(.topbar-grid-canvas) {
+  position: relative;
+  z-index: 1;
 }
 
 .profile-menu-btn {
