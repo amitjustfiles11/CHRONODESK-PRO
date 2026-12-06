@@ -1,4 +1,5 @@
 apps-script/
 supabase/
 
-favicon.png/
+*.png
+favicon.png
