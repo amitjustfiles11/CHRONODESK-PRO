@@ -3,3 +3,13 @@ supabase/
 
 *.png
 favicon.png
+!icons/
+!icons/chronodesk-192.png
+!icons/chronodesk-512.png
+.DS_Store
+node_modules/
+.env
+.env.*
+!.env.example
+dist/
+build/

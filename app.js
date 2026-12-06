@@ -3857,6 +3857,49 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
+let deferredInstallPrompt = null;
+const installAppButton = el("installAppBtn");
+const networkStatus = el("networkStatus");
+
+function updateNetworkStatus() {
+  if (navigator.onLine) {
+    networkStatus.textContent = "";
+    networkStatus.classList.add("hidden");
+    return;
+  }
+  networkStatus.textContent = "OFFLINE · Local data only";
+  networkStatus.classList.remove("hidden");
+}
+
+window.addEventListener("online", updateNetworkStatus);
+window.addEventListener("offline", updateNetworkStatus);
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  deferredInstallPrompt = event;
+  installAppButton.classList.remove("hidden");
+});
+window.addEventListener("appinstalled", () => {
+  deferredInstallPrompt = null;
+  installAppButton.classList.add("hidden");
+});
+installAppButton.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  const installPrompt = deferredInstallPrompt;
+  deferredInstallPrompt = null;
+  installAppButton.classList.add("hidden");
+  await installPrompt.prompt();
+  await installPrompt.userChoice;
+});
+
+async function registerServiceWorker() {
+  if (!("serviceWorker" in navigator) || !["http:", "https:"].includes(window.location.protocol)) return;
+  try {
+    await navigator.serviceWorker.register("./service-worker.js");
+  } catch (error) {
+    console.error("Could not register the ChronoDesk service worker:", error);
+  }
+}
+
 initCinematicIntro();
 applyPrefs();
 renderPhases();
@@ -3872,3 +3915,5 @@ initWireframe();
 initSpringCursor();
 setInterval(tick, 1000);
 initializeSupabaseAuth();
+updateNetworkStatus();
+void registerServiceWorker();

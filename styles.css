@@ -510,6 +510,14 @@ body.intro-active {
   display: none;
 }
 
+.network-status {
+  padding: 5px 8px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  color: var(--ink-secondary);
+  font: 600 0.68rem var(--font-mono);
+}
+
 .sound-controls {
   display: flex;
   align-items: center;

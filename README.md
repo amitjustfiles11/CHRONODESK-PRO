@@ -19,11 +19,17 @@
 - **Unstop & MLH Gmail Export:** Use the optional Google Apps Script in `apps-script/UnstopMlhGmailExport.gs` to find registration emails, extract clear event names and dates, and update a Drive `.ics` file for ChronoDesk.
 - **Profiles & Supabase Sync:** Keep separate browser-local profiles or sign in with GitHub through Supabase to sync timetable entries across devices, including realtime updates.
 - **Hack workspace:** Open the **Hack** modal for registration-closing reminders, locally saved milestone plans, AI roadmaps, PDF rule extraction, private team workspaces, team roles, activity, progress, and member contribution records.
+- **Installable PWA:** Install ChronoDesk from a supported browser and reopen the cached app shell when offline.
 
 ### Local profiles
 Use the profile control in the top bar to create, edit, switch, or sign out of a local profile. Avatar images are center-cropped and resized in the browser; local profile photos, schedules, and preferences are stored in that browser's local storage. Existing ChronoDesk data is migrated into a default local profile.
 
 Local profiles are only a convenience for separating workspaces on one browser. For authenticated access and timetable sync across devices, configure Supabase below. While signed in, the Supabase account profile syncs entries; switching to a different local profile pauses cloud sync for that profile. Preferences and avatars remain local.
+
+### Progressive Web App
+Serve ChronoDesk from HTTPS (GitHub Pages works) or `http://localhost`; opening `index.html` as a `file://` URL cannot install a service worker. On supported browsers, choose **Install app** when it appears. On iPhone or iPad, use Safari's **Share → Add to Home Screen**.
+
+After the first successful online load, the service worker caches the app shell and same-origin assets for offline reopening. Locally stored profiles and plans remain available offline; Supabase sign-in, cloud sync, private teams, AI requests, and CDN-hosted tools such as PDF extraction still require a network connection.
 
 ### Hack workspace setup
 Preparation plans are saved in the current browser profile. Registration reminders are added to the timetable and pinned radar; browser notifications require permission, and ChronoDesk must be open when the reminder is due.
