@@ -2054,7 +2054,7 @@ async function requestStageWakeLock() {
     return;
   }
   if (stageWakeLock && !stageWakeLock.released) {
-    setStageWakeStatus("Screen staying awake while Stage Mode is active.", "active");
+    setStageWakeStatus("", "active");
     return;
   }
   if (stageWakeLockRequestPending) return;
@@ -2081,7 +2081,7 @@ async function requestStageWakeLock() {
         setStageWakeStatus("The browser or device released the wake lock; the screen may sleep.", "warning");
       }
     }, { once: true });
-    setStageWakeStatus("Screen staying awake while Stage Mode is active.", "active");
+    setStageWakeStatus("LIVE", "active");
   } catch (error) {
     if (requestId === stageWakeLockRequestId && prefs.stageMode) {
       const detail = error instanceof Error && error.message ? ` ${error.message}` : "";
