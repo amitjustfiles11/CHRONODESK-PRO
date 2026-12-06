@@ -5,12 +5,12 @@
 - **9 Live Clock Faces (`C`):** Swiss Chrono, Bauhaus Analog, Split-Flap, Telemetry Orbital, Liquid, Retro Flip, Zen, Nixie Glow, and Neon Pulse.
 - **Timezone Switcher:** Local, IST (`Asia/Kolkata`), UTC, EST/EDT, and CET/CEST.
 - **Sound Alerts:** Optional, longer and more audible bell-like chimes for schedule alerts and sprint completion, with compact controls, a louder 80% default volume, persistent volume, and a test preview that works while alerts are off.
-- **Multi-Phase Hackathon Engine:** Step through Ideation, Core Build Sprint, Integration & QA, Submission Lock, and Pitch & Live Demo with phase rules.
+- **Multi-Phase Hackathon Engine:** Step through Ideation, Core Build Sprint, Integration & QA, Submission Lock, and Pitch & Live Demo; edit each phase’s title, rule, and local-coach recommendations, saved with the current profile. The offline Local AI Phase Coach uses local phase, checklist, team, and schedule data; it does not call an AI service or send that data elsewhere.
 - **Submission Readiness Gate:** Interactive deliverable checklist with live completion counter.
 - **Team Track & Blocker Board:** Add tracks, cycle status (`Building`, `Testing`, `Blocked`, `Done`), and flag blockers.
 - **Schedule Diagnostics:** Automatic detection of overlapping blocks and tight (<10 min) transition buffers.
 - **GitHub & Commit Velocity Sync:** Compare a repository's latest 7-day commit count with the previous week, view a 14-day activity chart, and open recent commits. Public repositories work without credentials; private repositories require a GitHub token with read-only Contents access. The token is sent directly to GitHub and is never persisted.
-- **Stage Mode (`S`) & Compact HUD (`W`):** High-contrast projector layout with live/up-next status and event progress, plus a compact bottom-right desktop HUD.
+- **Stage Mode (`S`) & Compact HUD (`W`):** High-contrast projector layout with live/up-next status, event progress, and a screen wake lock where supported. The lock is released while the app is hidden and reacquired when visible again; device power policies or manual locking may still override it. Also includes a compact bottom-right desktop HUD.
 - **Spring-Following Pointer Accent:** A subtle cursor-following ring uses spring motion on mouse input and stays disabled on touch devices.
 - **Scroll-Driven SVG Traces:** Mirrored progress lines draw in both page gutters as you scroll; hidden on mobile and for reduced-motion preferences.
 - **Interactive 3D Wireframe:** Pointer position anywhere in the viewport rotates the glowing wireframe in the open top-right panel and as a subdued Stage Mode background; the dashboard panel hides on narrower screens.

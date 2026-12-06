@@ -292,11 +292,44 @@
           <div class="phase-controls">
             <button type="button" class="btn btn-ghost compact-btn" id="prevPhaseBtn">&larr; Prev</button>
             <button type="button" class="btn btn-primary compact-btn" id="nextPhaseBtn">Advance Stage &rarr;</button>
+            <button type="button" class="btn btn-ghost compact-btn" id="editPhaseBtn" aria-controls="phaseEditor" aria-expanded="false">Edit phase</button>
           </div>
         </div>
 
+        <form class="phase-editor hidden" id="phaseEditor">
+          <label>
+            Phase title
+            <input id="phaseNameInput" type="text" maxlength="60" required />
+          </label>
+          <label>
+            Phase rule and description
+            <textarea id="phaseRuleInput" rows="3" maxlength="300" required></textarea>
+          </label>
+          <label>
+            Local coach recommendations
+            <textarea id="phaseCoachActionsInput" rows="4" maxlength="1000" required></textarea>
+            <small>Enter one recommendation per line (1–5 lines).</small>
+          </label>
+          <div class="phase-editor-actions">
+            <button type="button" class="btn btn-ghost compact-btn" id="phaseEditCancelBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary compact-btn">Save phase</button>
+          </div>
+        </form>
+
         <div class="phase-stepper" id="phaseStepper"></div>
         <div class="phase-rule-box" id="phaseRuleBox"></div>
+        <section class="phase-coach-panel" aria-label="Local AI Phase Coach">
+          <div class="phase-coach-header">
+            <div>
+              <span class="eyebrow">LOCAL AI PHASE COACH</span>
+              <p class="phase-coach-note">Offline, rule-based guidance from your current phase, checklist, team tracks, and schedule. No data is sent to an AI service.</p>
+            </div>
+            <button type="button" class="btn btn-ghost compact-btn" id="phaseCoachRefreshBtn">Analyze phase</button>
+          </div>
+          <div class="phase-coach-output" id="phaseCoachOutput" role="status" aria-live="polite">
+            <p>Preparing local phase guidance…</p>
+          </div>
+        </section>
       </section>
 
       <!-- Submission Readiness Checklist -->
@@ -438,6 +471,7 @@
           <span class="stage-date" id="stageDate">--</span>
         </div>
         <div class="stage-actions">
+          <span class="stage-wake-status" id="stageWakeStatus" role="status" aria-live="polite" data-state="inactive">Screen may sleep while Stage Mode is off.</span>
           <button type="button" class="btn btn-ghost" id="exitStageBtn">Exit Stage Mode <kbd>Esc</kbd></button>
         </div>
       </div>

@@ -13,11 +13,46 @@ const supabaseClient = supabaseConfigured
   : null;
 
 const PHASES = [
-  { name: "Ideation & Scope", rule: "Lock core problem statement, MVP scope, and system architecture before writing production code." },
-  { name: "Core Build Sprint", rule: "Ship working end-to-end flows in focused blocks; commit frequently and unblock dependencies early." },
-  { name: "Integration & QA", rule: "Connect frontend, backend/AI, and edge cases; run smoke tests and stabilize demo environment." },
-  { name: "Submission Lock", rule: "Verify repository access, live demo link, pitch deck, and submission form before freeze." },
-  { name: "Pitch & Live Demo", rule: "Rehearse concise 3-minute narrative, lead with live impact, and prepare Q&A answers." }
+  {
+    name: "Ideation & Scope",
+    rule: "Lock core problem statement, MVP scope, and system architecture before writing production code.",
+    coachActions: [
+      "Name the target user, core problem, and one measurable success signal.",
+      "Keep the MVP to a single demoable path and record key architecture decisions."
+    ]
+  },
+  {
+    name: "Core Build Sprint",
+    rule: "Ship working end-to-end flows in focused blocks; commit frequently and unblock dependencies early.",
+    coachActions: [
+      "Finish one end-to-end user flow before expanding the feature list.",
+      "Keep work in small commits and make each active task’s owner explicit."
+    ]
+  },
+  {
+    name: "Integration & QA",
+    rule: "Connect frontend, backend/AI, and edge cases; run smoke tests and stabilize demo environment.",
+    coachActions: [
+      "Run a smoke test across the full integrated flow, including one failure path.",
+      "Verify the demo environment and retest after each integration fix."
+    ]
+  },
+  {
+    name: "Submission Lock",
+    rule: "Verify repository access, live demo link, pitch deck, and submission form before freeze.",
+    coachActions: [
+      "Freeze feature work and verify the repository, demo, deck, and submission portal.",
+      "Assign one person to complete and confirm the final submission."
+    ]
+  },
+  {
+    name: "Pitch & Live Demo",
+    rule: "Rehearse concise 3-minute narrative, lead with live impact, and prepare Q&A answers.",
+    coachActions: [
+      "Rehearse the three-minute story and live demo from a clean start.",
+      "Prepare concise answers for likely questions and a backup demo path."
+    ]
+  }
 ];
 
 const DEFAULT_ENTRIES = [
@@ -77,9 +112,13 @@ let entries = loadEntries();
 let prefs = loadPrefs();
 let activeFilter = "all";
 let searchQuery = "";
+let phaseCoachAnalyzed = false;
 let sprintSeconds = (prefs.sprintMinutes || 25) * 60;
 let sprintRunning = false;
 let sprintInterval = null;
+let stageWakeLock = null;
+let stageWakeLockRequestId = 0;
+let stageWakeLockRequestPending = false;
 let githubSyncController = null;
 let supabaseUser = null;
 let githubOAuthEnabled = null;
@@ -2002,12 +2041,94 @@ function setCompactHud(compact) {
   el("compactHud").classList.toggle("hidden", !compact);
 }
 
+function setStageWakeStatus(message, state) {
+  const status = el("stageWakeStatus");
+  status.textContent = message;
+  status.dataset.state = state;
+}
+
+async function requestStageWakeLock() {
+  if (!prefs.stageMode) return;
+  if (document.visibilityState !== "visible") {
+    setStageWakeStatus("Paused while the app is hidden; it will resume when visible.", "paused");
+    return;
+  }
+  if (stageWakeLock && !stageWakeLock.released) {
+    setStageWakeStatus("Screen staying awake while Stage Mode is active.", "active");
+    return;
+  }
+  if (stageWakeLockRequestPending) return;
+  if (!navigator.wakeLock?.request) {
+    setStageWakeStatus("Screen sleep prevention is not supported by this browser.", "warning");
+    return;
+  }
+
+  const requestId = ++stageWakeLockRequestId;
+  stageWakeLockRequestPending = true;
+  setStageWakeStatus("Requesting screen wake lock…", "pending");
+  try {
+    const wakeLock = await navigator.wakeLock.request("screen");
+    if (requestId !== stageWakeLockRequestId || !prefs.stageMode || document.visibilityState !== "visible") {
+      await wakeLock.release();
+      return;
+    }
+
+    stageWakeLock = wakeLock;
+    wakeLock.addEventListener("release", () => {
+      const wasCurrentWakeLock = stageWakeLock === wakeLock;
+      if (wasCurrentWakeLock) stageWakeLock = null;
+      if (wasCurrentWakeLock && prefs.stageMode && document.visibilityState === "visible") {
+        setStageWakeStatus("The browser or device released the wake lock; the screen may sleep.", "warning");
+      }
+    }, { once: true });
+    setStageWakeStatus("Screen staying awake while Stage Mode is active.", "active");
+  } catch (error) {
+    if (requestId === stageWakeLockRequestId && prefs.stageMode) {
+      const detail = error instanceof Error && error.message ? ` ${error.message}` : "";
+      setStageWakeStatus(`Could not keep the screen awake.${detail}`, "warning");
+    }
+  } finally {
+    if (requestId === stageWakeLockRequestId) stageWakeLockRequestPending = false;
+  }
+}
+
+async function releaseStageWakeLock() {
+  stageWakeLockRequestId += 1;
+  stageWakeLockRequestPending = false;
+  const wakeLock = stageWakeLock;
+  stageWakeLock = null;
+  if (!wakeLock || wakeLock.released) return;
+
+  try {
+    await wakeLock.release();
+  } catch (error) {
+    const detail = error instanceof Error && error.message ? ` ${error.message}` : "";
+    setStageWakeStatus(`Could not release the screen wake lock.${detail}`, "warning");
+  }
+}
+
+function handleStageModeVisibilityChange() {
+  if (!prefs.stageMode) return;
+  if (document.visibilityState === "visible") {
+    void requestStageWakeLock();
+  } else {
+    setStageWakeStatus("Paused while the app is hidden; it will resume when visible.", "paused");
+    void releaseStageWakeLock();
+  }
+}
+
 function setStageMode(enabled) {
   const overlay = el("stageOverlay");
   const wasEnabled = !overlay.classList.contains("hidden");
   prefs.stageMode = enabled;
   if (activeProfile) savePrefs();
   overlay.classList.toggle("hidden", !enabled);
+  if (enabled) {
+    void requestStageWakeLock();
+  } else {
+    setStageWakeStatus("Screen may sleep while Stage Mode is off.", "inactive");
+    void releaseStageWakeLock();
+  }
   if (enabled && el("introScreen").classList.contains("is-dismissed")) {
     requestAnimationFrame(() => el("exitStageBtn").focus({ preventScroll: true }));
   } else if (wasEnabled && overlay.contains(document.activeElement)) {
@@ -2286,10 +2407,27 @@ function renderRadar(now) {
   }).join("");
 }
 
+function getPhaseDefinitions() {
+  const savedPhases = Array.isArray(prefs.phases) ? prefs.phases : [];
+  return PHASES.map((phase, index) => {
+    const saved = savedPhases[index];
+    const savedCoachActions = Array.isArray(saved?.coachActions)
+      ? saved.coachActions.filter((action) => typeof action === "string" && action.trim()).slice(0, 5)
+      : [];
+    return {
+      ...phase,
+      name: typeof saved?.name === "string" && saved.name.trim() ? saved.name.trim() : phase.name,
+      rule: typeof saved?.rule === "string" && saved.rule.trim() ? saved.rule.trim() : phase.rule,
+      coachActions: savedCoachActions.length ? savedCoachActions : phase.coachActions
+    };
+  });
+}
+
 function renderPhases() {
-  const idx = Math.max(0, Math.min(PHASES.length - 1, prefs.phaseIndex || 0));
-  const current = PHASES[idx];
-  el("phaseStepper").innerHTML = PHASES.map((p, i) => `
+  const phases = getPhaseDefinitions();
+  const idx = Math.max(0, Math.min(phases.length - 1, prefs.phaseIndex || 0));
+  const current = phases[idx];
+  el("phaseStepper").innerHTML = phases.map((p, i) => `
     <button type="button" class="phase-step ${i === idx ? "active" : ""} ${i < idx ? "done" : ""}" onclick="setPhase(${i})">
       <div class="phase-step-num">PHASE 0${i + 1}</div>
       <div class="phase-step-name">${escapeHtml(p.name)}</div>
@@ -2298,9 +2436,91 @@ function renderPhases() {
 
   el("phaseRuleBox").innerHTML = `<strong>Active Stage — ${escapeHtml(current.name)}:</strong> ${escapeHtml(current.rule)}`;
   el("stagePhase").textContent = `PHASE 0${idx + 1} // ${current.name.toUpperCase()}`;
+  if (phaseCoachAnalyzed) renderLocalPhaseCoach();
+}
+
+function setPhaseEditorOpen(open) {
+  const editor = el("phaseEditor");
+  const editButton = el("editPhaseBtn");
+  const wasOpen = editButton.getAttribute("aria-expanded") === "true";
+  editor.classList.toggle("hidden", !open);
+  editButton.setAttribute("aria-expanded", String(open));
+  editButton.textContent = open ? "Close editor" : "Edit phase";
+  if (open) {
+    const phases = getPhaseDefinitions();
+    const idx = Math.max(0, Math.min(phases.length - 1, prefs.phaseIndex || 0));
+    el("phaseNameInput").value = phases[idx].name;
+    el("phaseRuleInput").value = phases[idx].rule;
+    el("phaseCoachActionsInput").value = phases[idx].coachActions.join("\n");
+    el("phaseNameInput").focus();
+  } else if (wasOpen) {
+    editButton.focus();
+  }
+}
+
+function renderLocalPhaseCoach() {
+  phaseCoachAnalyzed = true;
+  const phases = getPhaseDefinitions();
+  const phaseIndex = Math.max(0, Math.min(phases.length - 1, prefs.phaseIndex || 0));
+  const phase = phases[phaseIndex];
+  const checklist = Array.isArray(prefs.checklist) ? prefs.checklist : [];
+  const roles = Array.isArray(prefs.roles) ? prefs.roles : [];
+  const completedCount = checklist.filter((item) => item.checked).length;
+  const pendingItems = checklist.filter((item) => !item.checked);
+  const blockedRoles = roles.filter((role) => role.state === "Blocked");
+  const now = Date.now();
+  const schedule = entries
+    .filter((entry) => !entry.done)
+    .map((entry) => ({
+      entry,
+      start: new Date(entry.start).getTime(),
+      end: new Date(entry.end).getTime()
+    }))
+    .filter((item) => Number.isFinite(item.start) && Number.isFinite(item.end) && item.end > now)
+    .sort((a, b) => a.start - b.start);
+  const activeBlocks = schedule.filter((item) => item.start <= now);
+  const nextBlock = schedule.find((item) => item.start > now);
+  const recommendations = [];
+
+  blockedRoles.slice(0, 2).forEach((role) => {
+    recommendations.push(`Unblock ${role.owner}: ${role.task}.`);
+  });
+  if (blockedRoles.length > 2) {
+    recommendations.push(`${blockedRoles.length - 2} more team track(s) are marked blocked.`);
+  }
+
+  if (pendingItems.length) {
+    recommendations.push(`Next deliverable to verify: ${pendingItems[0].label}.`);
+  } else if (checklist.length) {
+    recommendations.push("All submission checklist items are marked ready; verify the links and files before handoff.");
+  }
+
+  if (activeBlocks.length > 1) {
+    recommendations.push(`${activeBlocks.length} schedule blocks are active at once; resolve the overlap before focusing.`);
+  } else if (activeBlocks.length === 1) {
+    recommendations.push(`Focus now: ${activeBlocks[0].entry.title}.`);
+  } else if (nextBlock) {
+    const startsAt = nextBlock.entry.allDay
+      ? formatAllDayDate(nextBlock.entry)
+      : formatInSelectedTz(nextBlock.entry.start);
+    recommendations.push(`Upcoming work block: ${nextBlock.entry.title} (${startsAt}).`);
+  } else {
+    recommendations.push("No active or upcoming work block is scheduled; add a focused block to your timetable.");
+  }
+
+  recommendations.push(...phase.coachActions);
+  el("phaseCoachOutput").innerHTML = `
+    <div class="phase-coach-summary">
+      <strong>Phase 0${phaseIndex + 1} · ${escapeHtml(phase.name)}</strong>
+      <span>${completedCount}/${checklist.length} deliverables ready · ${blockedRoles.length} team blockers</span>
+    </div>
+    <ul class="phase-coach-list">${recommendations.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul>
+  `;
+  el("phaseCoachRefreshBtn").textContent = "Refresh analysis";
 }
 
 window.setPhase = (idx) => {
+  if (el("editPhaseBtn").getAttribute("aria-expanded") === "true") setPhaseEditorOpen(false);
   prefs.phaseIndex = idx;
   savePrefs();
   renderPhases();
@@ -2320,6 +2540,7 @@ function renderChecklist() {
       <button type="button" class="icon-btn" onclick="removeCheck('${item.id}')" aria-label="Remove item">&times;</button>
     </label>
   `).join("");
+  if (phaseCoachAnalyzed) renderLocalPhaseCoach();
 }
 
 window.toggleCheck = (id) => {
@@ -2352,6 +2573,7 @@ function renderRoles() {
       </div>
     `;
   }).join("");
+  if (phaseCoachAnalyzed) renderLocalPhaseCoach();
 }
 
 window.cycleRoleState = (id) => {
@@ -3603,9 +3825,57 @@ document.addEventListener("click", (e) => {
 
 el("stageModeBtn").addEventListener("click", () => setStageMode(true));
 el("exitStageBtn").addEventListener("click", () => setStageMode(false));
+document.addEventListener("visibilitychange", handleStageModeVisibilityChange);
+window.addEventListener("pagehide", () => {
+  if (!prefs.stageMode) return;
+  setStageWakeStatus("Paused while the app is hidden; it will resume when visible.", "paused");
+  void releaseStageWakeLock();
+});
+window.addEventListener("pageshow", () => {
+  if (prefs.stageMode && document.visibilityState === "visible") void requestStageWakeLock();
+});
 
 el("prevPhaseBtn").addEventListener("click", () => setPhase(Math.max(0, (prefs.phaseIndex || 0) - 1)));
 el("nextPhaseBtn").addEventListener("click", () => setPhase(Math.min(PHASES.length - 1, (prefs.phaseIndex || 0) + 1)));
+el("phaseCoachRefreshBtn").addEventListener("click", renderLocalPhaseCoach);
+el("editPhaseBtn").addEventListener("click", () => {
+  const isOpen = el("editPhaseBtn").getAttribute("aria-expanded") === "true";
+  setPhaseEditorOpen(!isOpen);
+});
+el("phaseEditCancelBtn").addEventListener("click", () => setPhaseEditorOpen(false));
+["phaseNameInput", "phaseRuleInput", "phaseCoachActionsInput"].forEach((id) => {
+  el(id).addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
+});
+el("phaseEditor").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const nameInput = el("phaseNameInput");
+  const ruleInput = el("phaseRuleInput");
+  const actionsInput = el("phaseCoachActionsInput");
+  const name = nameInput.value.trim();
+  const rule = ruleInput.value.trim();
+  const coachActions = actionsInput.value.split(/\r?\n/).map((action) => action.trim()).filter(Boolean);
+
+  nameInput.setCustomValidity(name ? "" : "Enter a phase title.");
+  ruleInput.setCustomValidity(rule ? "" : "Enter the phase rule.");
+  actionsInput.setCustomValidity(
+    coachActions.length === 0 ? "Enter at least one coach recommendation."
+      : coachActions.length > 5 ? "Use no more than five coach recommendations."
+        : ""
+  );
+  const invalidInput = [nameInput, ruleInput, actionsInput].find((input) => !input.checkValidity());
+  if (invalidInput) {
+    invalidInput.reportValidity();
+    return;
+  }
+
+  const phases = getPhaseDefinitions();
+  const idx = Math.max(0, Math.min(phases.length - 1, prefs.phaseIndex || 0));
+  phases[idx] = { ...phases[idx], name, rule, coachActions };
+  prefs.phases = phases;
+  savePrefs();
+  setPhaseEditorOpen(false);
+  renderPhases();
+});
 
 el("addChecklistBtn").addEventListener("click", () => {
   const val = el("newChecklistInput").value.trim();
@@ -3957,6 +4227,7 @@ applyPrefs();
 renderPhases();
 renderChecklist();
 renderRoles();
+renderLocalPhaseCoach();
 renderSprint();
 tick();
 updateProfileButton();
