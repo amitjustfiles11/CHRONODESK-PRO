@@ -2054,7 +2054,7 @@ async function requestStageWakeLock() {
     return;
   }
   if (stageWakeLock && !stageWakeLock.released) {
-    setStageWakeStatus("", "active");
+    setStageWakeStatus("LIVE", "active");
     return;
   }
   if (stageWakeLockRequestPending) return;
