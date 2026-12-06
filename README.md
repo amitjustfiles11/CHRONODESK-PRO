@@ -2,7 +2,7 @@
 <p style = "red" > A Swiss-grid Hackathon Command Center, Multi-Phase Engine, Live Timetable & Always-On Desktop HUD built with HTML, CSS, and Vanilla JavaScript</p>
 
 ## Features Included
-- **4 Live Clock Faces (`C`):** Swiss Chrono, Bauhaus Analog, Split-Flap, and Telemetry Orbital.
+- **9 Live Clock Faces (`C`):** Swiss Chrono, Bauhaus Analog, Split-Flap, Telemetry Orbital, Liquid, Retro Flip, Zen, Nixie Glow, and Neon Pulse.
 - **Timezone Switcher:** Local, IST (`Asia/Kolkata`), UTC, EST/EDT, and CET/CEST.
 - **Sound Alerts:** Optional, longer and more audible bell-like chimes for schedule alerts and sprint completion, with compact controls, a louder 80% default volume, persistent volume, and a test preview that works while alerts are off.
 - **Multi-Phase Hackathon Engine:** Step through Ideation, Core Build Sprint, Integration & QA, Submission Lock, and Pitch & Live Demo with phase rules.
@@ -18,11 +18,19 @@
 - **`.ICS` Import & Export:** Import and export calendar events, including all-day dates, UTC or time-zone-based times, and duplicate-safe re-imports.
 - **Unstop & MLH Gmail Export:** Use the optional Google Apps Script in `apps-script/UnstopMlhGmailExport.gs` to find registration emails, extract clear event names and dates, and update a Drive `.ics` file for ChronoDesk.
 - **Profiles & Supabase Sync:** Keep separate browser-local profiles or sign in with GitHub through Supabase to sync timetable entries across devices, including realtime updates.
+- **Hack workspace:** Open the **Hack** modal for registration-closing reminders, locally saved milestone plans, AI roadmaps, PDF rule extraction, private team workspaces, team roles, activity, progress, and member contribution records.
 
 ### Local profiles
 Use the profile control in the top bar to create, edit, switch, or sign out of a local profile. Avatar images are center-cropped and resized in the browser; local profile photos, schedules, and preferences are stored in that browser's local storage. Existing ChronoDesk data is migrated into a default local profile.
 
 Local profiles are only a convenience for separating workspaces on one browser. For authenticated access and timetable sync across devices, configure Supabase below. While signed in, the Supabase account profile syncs entries; switching to a different local profile pauses cloud sync for that profile. Preferences and avatars remain local.
+
+### Hack workspace setup
+Preparation plans are saved in the current browser profile. Registration reminders are added to the timetable and pinned radar; browser notifications require permission, and ChronoDesk must be open when the reminder is due.
+
+Private teams and AI tools require a signed-in Supabase account. Apply `supabase/migrations/20261206120000_hack_workspace.sql` to the Supabase project (for example, link the project with the Supabase CLI and run `supabase db push`). The migration creates team tables, membership-based row-level security, expiring invite codes, and activity logging.
+
+To enable AI Roadmap and PDF Rule Extractor, set `OPENAI_API_KEY` as a Supabase Edge Function secret, then deploy `supabase/functions/hack-ai` with `supabase functions deploy hack-ai`. The key stays server-side, and each signed-in user is limited to 20 AI requests per UTC day. PDFs are parsed in the browser; only extracted text is sent to OpenAI, and only after selecting **Extract rules with AI**. Verify extracted dates and requirements against the original rules document.
 
 
 The script searches up to 730 days of mail from Unstop and MLH. It exports only emails with a recognizable event title and date; unclear matches are skipped and counted in the Apps Script execution log. Registration dates are represented as all-day events. It stores event titles, dates, source, and email subject in the calendar file, not the email body. ChronoDesk skips events already imported from the same calendar UID. Recurring calendar events are not expanded.

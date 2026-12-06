@@ -92,6 +92,16 @@ let soundContext = null;
 let soundUnavailableMessage = "";
 let profileFormAvatar = "";
 let profileFormTargetId = null;
+let hackTeams = [];
+let hackSelectedTeamId = "";
+let hackLoadedUserId = null;
+let hackTeamMembers = [];
+let hackTeamTracks = [];
+let hackTeamActivity = [];
+let hackTeamContributions = [];
+let hackContributionTotal = 0;
+let hackPdfText = "";
+let pdfJsPromise = null;
 const notifiedKeys = new Set();
 
 const el = (id) => document.getElementById(id);
@@ -188,6 +198,457 @@ function setCloudStatus(message) {
 function setAuthStatus(message) {
   el("authStatus").textContent = message;
   setCloudStatus(message);
+}
+
+function setHackTab(tabName) {
+  document.querySelectorAll("[data-hack-tab]").forEach((tab) => {
+    const active = tab.dataset.hackTab === tabName;
+    tab.classList.toggle("active", active);
+    tab.setAttribute("aria-selected", String(active));
+  });
+  document.querySelectorAll("[data-hack-panel]").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.hackPanel !== tabName);
+  });
+}
+
+function openHackWorkspace() {
+  el("hackBackdrop").classList.remove("hidden");
+  el("appShell").inert = true;
+  const today = getLocalDateKey(new Date());
+  el("hackPrepDeadline").min = today;
+  el("hackRoadmapDeadline").min = today;
+  el("hackRegistrationDeadline").min = toLocalInputValue(new Date());
+  setHackTab("plan");
+  renderHackPlans();
+  el("hackCloseBtn").focus();
+  void loadHackTeams();
+}
+
+function closeHackWorkspace() {
+  el("hackBackdrop").classList.add("hidden");
+  el("appShell").inert = !el("profileGate").classList.contains("hidden");
+  el("hackInviteCodeOutput").textContent = "";
+  el("hackInviteOutput").classList.add("hidden");
+  el("hackOpenBtn").focus();
+}
+
+function getHackPlans() {
+  if (!Array.isArray(prefs.hackPlans)) prefs.hackPlans = [];
+  return prefs.hackPlans;
+}
+
+function renderHackPlans() {
+  const plans = getHackPlans();
+  const list = el("hackPlanList");
+  if (!plans.length) {
+    list.innerHTML = `<p class="muted">No preparation plans yet. Create one above to get started.</p>`;
+    return;
+  }
+
+  list.innerHTML = plans.map((plan) => {
+    const milestones = Array.isArray(plan.milestones)
+      ? plan.milestones.filter((item) => item && typeof item === "object")
+      : [];
+    const completeCount = milestones.filter((milestone) => milestone.done).length;
+    return `
+      <article class="hack-plan-card">
+        <div class="hack-plan-head">
+          <div>
+            <h4>${escapeHtml(plan.title)}</h4>
+            <span class="muted">Target ${new Date(plan.deadline).toLocaleDateString()} · ${escapeHtml(String(plan.hoursPerWeek))} hrs/week · ${completeCount}/${milestones.length} done</span>
+          </div>
+          <button type="button" class="btn btn-ghost compact-btn" data-plan-delete="${escapeHtml(plan.id)}">Delete</button>
+        </div>
+        <div class="hack-milestones">
+          ${milestones.map((milestone) => `
+            <label class="hack-milestone ${milestone.done ? "is-done" : ""}">
+              <input type="checkbox" data-plan-id="${escapeHtml(plan.id)}" data-milestone-id="${escapeHtml(milestone.id)}" ${milestone.done ? "checked" : ""} />
+              <span><strong>${escapeHtml(milestone.title)}</strong><small>${escapeHtml(milestone.description)}</small></span>
+              <time>${new Date(milestone.due).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</time>
+            </label>
+          `).join("")}
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function createHackPreparationPlan(eventName, deadlineValue, hoursPerWeek) {
+  const deadline = new Date(`${deadlineValue}T23:59:00`);
+  if (!Number.isFinite(deadline.getTime()) || deadline <= new Date()) {
+    throw new Error("Choose a target date in the future.");
+  }
+
+  const start = Date.now();
+  const duration = deadline.getTime() - start;
+  const phases = [
+    ["Research & scope", "Study the rules, validate the problem, and agree on a focused MVP."],
+    ["Prototype the core", "Build the smallest end-to-end version and test it with realistic inputs."],
+    ["Integrate & test", "Connect team components, fix edge cases, and rehearse the demo flow."],
+    ["Polish & submit", "Finalize the pitch, verify requirements, and submit before the deadline."]
+  ];
+  const plan = {
+    id: `hack-plan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: eventName,
+    deadline: deadline.toISOString(),
+    hoursPerWeek,
+    milestones: phases.map(([title, description], index) => ({
+      id: `milestone-${index + 1}`,
+      title,
+      description,
+      due: new Date(start + (duration * (index + 1)) / phases.length).toISOString(),
+      done: false
+    }))
+  };
+  prefs.hackPlans = [plan, ...getHackPlans()];
+  savePrefs();
+  renderHackPlans();
+}
+
+function renderHackAiResult(target, result, kind) {
+  if (!result || typeof result !== "object") throw new Error("The AI returned an empty result.");
+
+  if (kind === "roadmap") {
+    const milestones = Array.isArray(result.milestones) ? result.milestones.filter((item) => item && typeof item === "object") : [];
+    target.innerHTML = `
+      <h4>Roadmap</h4>
+      <p>${escapeHtml(result.summary || "Roadmap generated.")}</p>
+      ${milestones.map((milestone) => `
+        <article class="hack-ai-milestone">
+          <div><strong>${escapeHtml(milestone.title || "Milestone")}</strong><time>${escapeHtml(milestone.due || "")}</time></div>
+          <ul>${(Array.isArray(milestone.tasks) ? milestone.tasks : []).map((task) => `<li>${escapeHtml(task)}</li>`).join("")}</ul>
+        </article>
+      `).join("")}
+    `;
+    return;
+  }
+
+  const listSection = (title, items) => `
+    <section><h4>${title}</h4>
+      ${Array.isArray(items) && items.length
+        ? `<ul>${items.map((item) => `<li>${escapeHtml(typeof item === "string" ? item : item && typeof item === "object" ? `${item.date || ""} ${item.description || ""}` : String(item ?? ""))}</li>`).join("")}</ul>`
+        : `<p class="muted">No details found.</p>`}
+    </section>
+  `;
+  target.innerHTML = `
+    <h4>${escapeHtml(result.eventName || "Extracted rules")}</h4>
+    <p>${escapeHtml(result.summary || "")}</p>
+    ${listSection("Eligibility", result.eligibility)}
+    ${listSection("Important dates", result.importantDates)}
+    ${listSection("Submission requirements", result.submissionRequirements)}
+    ${listSection("Judging criteria", result.judgingCriteria)}
+  `;
+}
+
+async function requestHackAi(kind, input, options = {}) {
+  if (!supabaseClient || !supabaseUser) {
+    throw new Error("Sign in with GitHub to use the AI tools.");
+  }
+
+  const { data, error } = await supabaseClient.functions.invoke("hack-ai", {
+    body: { kind, input, ...options }
+  });
+  if (error) {
+    let detail = error.message;
+    if (error.context instanceof Response) {
+      try {
+        const responseBody = await error.context.json();
+        detail = responseBody.error || detail;
+      } catch {
+        detail = error.message;
+      }
+    }
+    throw new Error(detail);
+  }
+  return data?.result;
+}
+
+async function readHackRulesPdf() {
+  const file = el("hackRulesPdf").files[0];
+  if (!file) throw new Error("Choose a PDF file first.");
+  if (file.size > 15 * 1024 * 1024) throw new Error("PDF files must be smaller than 15 MB.");
+
+  if (!pdfJsPromise) pdfJsPromise = import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs");
+  let pdfjs;
+  try {
+    pdfjs = await pdfJsPromise;
+  } catch (error) {
+    pdfJsPromise = null;
+    throw error;
+  }
+  pdfjs.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
+  const pdf = await pdfjs.getDocument({ data: await file.arrayBuffer() }).promise;
+  if (pdf.numPages > 40) {
+    await pdf.destroy();
+    throw new Error("PDFs are limited to 40 pages. Split the document and try again.");
+  }
+
+  const pageText = [];
+  let charCount = 0;
+  try {
+    for (let pageNumber = 1; pageNumber <= pdf.numPages && charCount < 24000; pageNumber++) {
+      const page = await pdf.getPage(pageNumber);
+      const textContent = await page.getTextContent();
+      const text = textContent.items
+        .map((item) => "str" in item ? item.str : "")
+        .join(" ")
+        .trim();
+      if (text) {
+        pageText.push(text);
+        charCount += text.length;
+      }
+    }
+  } finally {
+    await pdf.destroy();
+  }
+
+  hackPdfText = pageText.join("\n\n").slice(0, 24000).trim();
+  if (!hackPdfText) throw new Error("No selectable text was found. This may be a scanned PDF.");
+  el("hackPdfPreview").textContent = hackPdfText.slice(0, 3500) + (hackPdfText.length > 3500 ? "\n\n…preview shortened…" : "");
+  el("hackPdfPreview").classList.remove("hidden");
+  el("hackExtractRulesBtn").classList.remove("hidden");
+  return { pages: pdf.numPages, chars: hackPdfText.length };
+}
+
+function selectedHackTeam() {
+  return hackTeams.find((team) => team.id === hackSelectedTeamId) || null;
+}
+
+function setHackTeamStatus(message, isError = false) {
+  const status = el("hackTeamStatus");
+  status.textContent = message;
+  status.classList.toggle("is-error", isError);
+}
+
+function updateHackTeamControls() {
+  const canUseCloud = Boolean(supabaseClient && supabaseUser && isCloudProfileActive());
+  const hasTeam = Boolean(canUseCloud && selectedHackTeam());
+  el("hackTeamCreateForm").querySelector("button").disabled = !canUseCloud;
+  el("hackTeamJoinForm").querySelector("button").disabled = !canUseCloud;
+  el("hackTeamSelect").disabled = !canUseCloud || hackTeams.length === 0;
+  el("hackInviteCreateBtn").disabled = !hasTeam || selectedHackTeam().owner_id !== supabaseUser.id;
+  el("hackTeamRoleForm").querySelectorAll("input, select, button").forEach((control) => {
+    control.disabled = !hasTeam;
+  });
+  el("hackContributionForm").querySelectorAll("textarea, button").forEach((control) => {
+    control.disabled = !hasTeam;
+  });
+}
+
+function renderHackTeams() {
+  const select = el("hackTeamSelect");
+  const options = hackTeams.map((team) => `<option value="${escapeHtml(team.id)}">${escapeHtml(team.name)}</option>`).join("");
+  select.innerHTML = `<option value="">Select a workspace</option>${options}`;
+  select.value = hackSelectedTeamId;
+  updateHackTeamControls();
+}
+
+function clearHackTeamData() {
+  hackTeamMembers = [];
+  hackTeamTracks = [];
+  hackTeamActivity = [];
+  hackTeamContributions = [];
+  hackContributionTotal = 0;
+  renderHackTeamData();
+}
+
+function renderHackTeamData() {
+  el("hackMemberCount").textContent = String(hackTeamMembers.length);
+  el("hackTrackCount").textContent = String(hackTeamTracks.length);
+  el("hackDoneCount").textContent = String(hackTeamTracks.filter((track) => track.state === "Done").length);
+  el("hackContributionCount").textContent = String(hackContributionTotal);
+
+  const assigneeSelect = el("hackRoleAssignee");
+  assigneeSelect.innerHTML = `<option value="">Unassigned</option>${hackTeamMembers.map((member) => `
+    <option value="${escapeHtml(member.user_id)}">${escapeHtml(member.display_name)}</option>
+  `).join("")}`;
+
+  el("hackTeamRoleList").innerHTML = hackTeamTracks.length
+    ? hackTeamTracks.map((track) => {
+      const assignee = hackTeamMembers.find((member) => member.user_id === track.assigned_user_id);
+      return `
+        <article class="hack-team-role">
+          <div class="hack-team-role-copy">
+            <strong>${escapeHtml(track.role_name)}</strong>
+            <p>${escapeHtml(track.focus)}</p>
+            <small>${assignee ? `Assigned to ${escapeHtml(assignee.display_name)}` : "Unassigned"}</small>
+          </div>
+          <select class="control-select" data-track-state="${escapeHtml(track.id)}" aria-label="Status for ${escapeHtml(track.role_name)}">
+            ${["Building", "Testing", "Blocked", "Done"].map((state) => `<option ${track.state === state ? "selected" : ""}>${state}</option>`).join("")}
+          </select>
+          <button type="button" class="btn btn-ghost compact-btn" data-track-delete="${escapeHtml(track.id)}" aria-label="Delete ${escapeHtml(track.role_name)} role">Delete</button>
+        </article>
+      `;
+    }).join("")
+    : `<p class="muted">No team roles yet. Add the first track for this workspace.</p>`;
+
+  el("hackContributionList").innerHTML = hackTeamContributions.length
+    ? hackTeamContributions.map((contribution) => {
+      const member = hackTeamMembers.find((item) => item.user_id === contribution.user_id);
+      return `
+        <article class="hack-contribution">
+          <strong>${escapeHtml(member?.display_name || "Team member")}</strong>
+          <p>${escapeHtml(contribution.summary)}</p>
+          <time>${new Date(contribution.created_at).toLocaleString()}</time>
+        </article>
+      `;
+    }).join("")
+    : `<p class="muted">No contributions logged yet.</p>`;
+
+  el("hackActivityList").innerHTML = hackTeamActivity.length
+    ? hackTeamActivity.map((activity) => `
+      <article class="hack-activity">
+        <p><strong>${escapeHtml(activity.actor_name)}</strong> ${escapeHtml(activity.action)}</p>
+        <time>${new Date(activity.created_at).toLocaleString()}</time>
+      </article>
+    `).join("")
+    : `<p class="muted">No team activity yet.</p>`;
+
+  updateHackTeamControls();
+}
+
+async function loadHackTeams() {
+  if (!supabaseClient || !supabaseUser) {
+    hackTeams = [];
+    hackSelectedTeamId = "";
+    hackLoadedUserId = null;
+    clearHackTeamData();
+    renderHackTeams();
+    el("hackInviteCodeOutput").textContent = "";
+    el("hackInviteOutput").classList.add("hidden");
+    setHackTeamStatus("Sign in with GitHub to create or join a private team.");
+    return;
+  }
+  if (!isCloudProfileActive()) {
+    hackTeams = [];
+    hackSelectedTeamId = "";
+    hackLoadedUserId = null;
+    clearHackTeamData();
+    renderHackTeams();
+    el("hackInviteCodeOutput").textContent = "";
+    el("hackInviteOutput").classList.add("hidden");
+    setHackTeamStatus("Switch to your signed-in Supabase profile to access private teams.");
+    return;
+  }
+
+  if (hackLoadedUserId !== supabaseUser.id) {
+    hackLoadedUserId = supabaseUser.id;
+    hackTeams = [];
+    hackSelectedTeamId = "";
+    clearHackTeamData();
+    el("hackInviteCodeOutput").textContent = "";
+    el("hackInviteOutput").classList.add("hidden");
+  }
+
+  const userId = supabaseUser.id;
+  setHackTeamStatus("Loading private workspaces…");
+  try {
+    const { data, error } = await supabaseClient
+      .from("hack_teams")
+      .select("id, name, owner_id, created_at")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    if (!supabaseUser || supabaseUser.id !== userId || !isCloudProfileActive()) return;
+
+    const previousTeamId = hackSelectedTeamId;
+    hackTeams = data || [];
+    if (!hackTeams.some((team) => team.id === hackSelectedTeamId)) {
+      hackSelectedTeamId = hackTeams[0]?.id || "";
+    }
+    if (previousTeamId !== hackSelectedTeamId) {
+      clearHackTeamData();
+      el("hackInviteCodeOutput").textContent = "";
+      el("hackInviteOutput").classList.add("hidden");
+    }
+    renderHackTeams();
+    if (!hackSelectedTeamId) {
+      clearHackTeamData();
+      setHackTeamStatus("No teams yet. Create a workspace or join with a private invite code.");
+      return;
+    }
+    await loadHackTeamData();
+  } catch (error) {
+    if (!supabaseUser || supabaseUser.id !== userId || !isCloudProfileActive()) return;
+    console.error("Could not load private Hack workspaces:", error);
+    setHackTeamStatus(`Could not load private teams: ${error.message}. Apply the Hack workspace migration in Supabase.`, true);
+  }
+}
+
+async function loadHackTeamData() {
+  const teamId = hackSelectedTeamId;
+  const userId = supabaseUser?.id;
+  if (!teamId || !supabaseClient || !userId || !isCloudProfileActive()) return;
+
+  setHackTeamStatus("Loading team progress…");
+  try {
+    const [membersResult, tracksResult, activityResult, contributionsResult] = await Promise.all([
+      supabaseClient.from("hack_team_members")
+        .select("team_id, user_id, role, display_name, joined_at")
+        .eq("team_id", teamId)
+        .order("joined_at", { ascending: true }),
+      supabaseClient.from("hack_team_tracks")
+        .select("id, team_id, role_name, focus, state, assigned_user_id, created_by, created_at, updated_at")
+        .eq("team_id", teamId)
+        .order("created_at", { ascending: true }),
+      supabaseClient.from("hack_team_activity")
+        .select("id, actor_name, action, details, created_at")
+        .eq("team_id", teamId)
+        .order("created_at", { ascending: false })
+        .limit(25),
+      supabaseClient.from("hack_team_contributions")
+        .select("id, user_id, summary, created_at", { count: "exact" })
+        .eq("team_id", teamId)
+        .order("created_at", { ascending: false })
+        .limit(30)
+    ]);
+
+    const resultError = [membersResult, tracksResult, activityResult, contributionsResult].find((result) => result.error)?.error;
+    if (resultError) throw resultError;
+    if (hackSelectedTeamId !== teamId || !supabaseUser || supabaseUser.id !== userId || !isCloudProfileActive()) return;
+
+    hackTeamMembers = membersResult.data || [];
+    hackTeamTracks = tracksResult.data || [];
+    hackTeamActivity = activityResult.data || [];
+    hackTeamContributions = contributionsResult.data || [];
+    hackContributionTotal = contributionsResult.count ?? hackTeamContributions.length;
+    renderHackTeamData();
+    setHackTeamStatus("Private team workspace is up to date.");
+  } catch (error) {
+    if (!supabaseUser || supabaseUser.id !== userId || !isCloudProfileActive()) return;
+    console.error("Could not load private team data:", error);
+    setHackTeamStatus(`Could not load team data: ${error.message}`, true);
+  }
+}
+
+async function createHackTeam(name) {
+  if (!supabaseClient || !supabaseUser || !isCloudProfileActive()) {
+    throw new Error("Sign in and activate your Supabase profile before creating a team.");
+  }
+  const { data, error } = await supabaseClient.rpc("create_hack_team", { p_name: name });
+  if (error) throw error;
+  hackSelectedTeamId = data;
+  await loadHackTeams();
+}
+
+async function joinHackTeam(inviteCode) {
+  if (!supabaseClient || !supabaseUser || !isCloudProfileActive()) {
+    throw new Error("Sign in and activate your Supabase profile before joining a team.");
+  }
+  const { data, error } = await supabaseClient.rpc("join_hack_team", { p_invite_code: inviteCode });
+  if (error) throw error;
+  hackSelectedTeamId = data;
+  await loadHackTeams();
+}
+
+async function createHackInvite() {
+  const team = selectedHackTeam();
+  if (!team || !supabaseClient || team.owner_id !== supabaseUser?.id) {
+    throw new Error("Only the team owner can generate an invite code.");
+  }
+  const { data, error } = await supabaseClient.rpc("create_hack_invite", { p_team_id: team.id });
+  if (error) throw error;
+  el("hackInviteCodeOutput").textContent = data;
+  el("hackInviteOutput").classList.remove("hidden");
 }
 
 function entryToSupabaseRow(entry, userId) {
@@ -1647,7 +2108,51 @@ function renderClock(now) {
   const face = prefs.clockFace || "chrono";
   const stage = el("clockStage");
 
-  if (face === "flip") {
+  if (face === "liquid") {
+    stage.innerHTML = `
+      <div class="liquid-clock" role="img" aria-label="Liquid Clock ${timeStr}">
+        <div class="liquid-vessel">
+          <span class="liquid-wave liquid-wave-one" style="--phase:${-s}s"></span>
+          <span class="liquid-wave liquid-wave-two" style="--phase:${-s - 2}s"></span>
+          <span class="liquid-readout">${timeStr}</span>
+        </div>
+        <span class="liquid-caption">LIQUID TIME</span>
+      </div>`;
+  } else if (face === "retro") {
+    stage.innerHTML = `
+      <div class="retro-flip-group" role="img" aria-label="Retro Flip ${timeStr}">
+        <span class="retro-flip-unit">${pad2(h)}</span><span class="retro-flip-separator">:</span>
+        <span class="retro-flip-unit">${pad2(m)}</span><span class="retro-flip-separator">:</span>
+        <span class="retro-flip-unit">${pad2(s)}</span>
+      </div>`;
+  } else if (face === "zen") {
+    const hourDeg = (h % 12) * 30 + m * 0.5;
+    const minuteDeg = m * 6 + s * 0.1;
+    stage.innerHTML = `
+      <div class="zen-display" role="img" aria-label="Zen Clock ${timeStr}">
+        <div class="zen-clock" style="--hour-angle:${hourDeg}deg;--minute-angle:${minuteDeg}deg">
+          <span class="zen-hand zen-hour-hand"></span>
+          <span class="zen-hand zen-minute-hand"></span>
+          <span class="zen-center"></span>
+        </div>
+        <span class="zen-time">${pad2(h)}:${pad2(m)}</span>
+      </div>`;
+  } else if (face === "nixie") {
+    const digitGroups = [pad2(h), pad2(m), pad2(s)];
+    stage.innerHTML = `
+      <div class="nixie-clock" role="img" aria-label="Nixie Glow ${timeStr}">
+        ${digitGroups.map((group, index) => `
+          ${index ? '<span class="nixie-colon">:</span>' : ""}
+          <span class="nixie-pair">${group.split("").map((digit) => `<span class="nixie-tube">${digit}</span>`).join("")}</span>
+        `).join("")}
+      </div>`;
+  } else if (face === "neon") {
+    stage.innerHTML = `
+      <div class="neon-clock" role="img" aria-label="Neon Pulse ${timeStr}">
+        <span class="neon-time">${timeStr}</span>
+        <span class="neon-caption">CHRONO / LIVE</span>
+      </div>`;
+  } else if (face === "flip") {
     stage.innerHTML = `<div class="flip-group"><span class="flip-unit">${pad2(h)}</span><span>:</span><span class="flip-unit">${pad2(m)}</span><span>:</span><span class="flip-unit">${pad2(s)}</span></div>`;
   } else if (face === "orbital") {
     const dayPct = Math.round(((h * 3600 + m * 60 + s) / 86400) * 100);
@@ -2732,6 +3237,297 @@ function tick() {
 }
 
 // Event Listeners
+el("hackOpenBtn").addEventListener("click", openHackWorkspace);
+el("hackCloseBtn").addEventListener("click", closeHackWorkspace);
+el("hackBackdrop").addEventListener("click", (event) => {
+  if (event.target === el("hackBackdrop")) closeHackWorkspace();
+});
+
+document.querySelectorAll("[data-hack-tab]").forEach((tab) => {
+  tab.addEventListener("click", () => setHackTab(tab.dataset.hackTab));
+});
+
+el("hackRegistrationForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const eventName = el("hackRegistrationName").value.trim();
+  const closesAt = new Date(el("hackRegistrationDeadline").value);
+  const alertMinutes = Number(el("hackRegistrationAlert").value);
+  const reminderAt = closesAt.getTime() - alertMinutes * 60000;
+  const status = el("hackRegistrationStatus");
+  if (!eventName || !Number.isFinite(closesAt.getTime()) || closesAt <= new Date() || reminderAt <= Date.now()) {
+    status.textContent = "Choose a future closing time with enough lead time for the selected reminder.";
+    status.classList.add("is-error");
+    return;
+  }
+
+  const start = closesAt;
+  entries = [...entries, {
+    id: `registration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: `Registration closes: ${eventName}`,
+    category: "Deadline",
+    start: start.toISOString(),
+    end: new Date(start.getTime() + 5 * 60000).toISOString(),
+    alertMinutes,
+    notes: "Registration closing reminder generated in Hack workspace.",
+    pinned: true,
+    done: false,
+    allDay: false
+  }];
+  saveEntries();
+  tick();
+  ensureNotificationPermission();
+  el("hackRegistrationForm").reset();
+  el("hackRegistrationAlert").value = "60";
+  status.textContent = "Reminder added to your timetable and pinned radar. Keep ChronoDesk open and allow notifications.";
+  status.classList.remove("is-error");
+});
+
+el("hackPrepForm").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const status = el("hackPrepStatus");
+  try {
+    const hours = Number(el("hackPrepHours").value);
+    createHackPreparationPlan(el("hackPrepName").value.trim(), el("hackPrepDeadline").value, hours);
+    el("hackPrepForm").reset();
+    el("hackPrepHours").value = "10";
+    status.textContent = "Preparation plan created.";
+    status.classList.remove("is-error");
+  } catch (error) {
+    status.textContent = error.message;
+    status.classList.add("is-error");
+  }
+});
+
+el("hackPlanList").addEventListener("change", (event) => {
+  if (!(event.target instanceof HTMLInputElement) || !event.target.matches("[data-plan-id]")) return;
+  const plan = getHackPlans().find((item) => item.id === event.target.dataset.planId);
+  const milestone = plan?.milestones.find((item) => item.id === event.target.dataset.milestoneId);
+  if (!milestone) return;
+  milestone.done = event.target.checked;
+  savePrefs();
+  renderHackPlans();
+});
+
+el("hackPlanList").addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const deleteButton = event.target.closest("[data-plan-delete]");
+  if (!deleteButton) return;
+  prefs.hackPlans = getHackPlans().filter((plan) => plan.id !== deleteButton.dataset.planDelete);
+  savePrefs();
+  renderHackPlans();
+});
+
+el("hackRoadmapForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const button = el("hackRoadmapSubmit");
+  const status = el("hackRoadmapStatus");
+  button.disabled = true;
+  button.textContent = "Generating…";
+  status.textContent = "Creating your roadmap with OpenAI…";
+  status.classList.remove("is-error");
+  el("hackRoadmapOutput").replaceChildren();
+  try {
+    const result = await requestHackAi("roadmap", el("hackRoadmapPrompt").value.trim(), {
+      deadline: el("hackRoadmapDeadline").value,
+      hoursPerWeek: Number(el("hackRoadmapHours").value)
+    });
+    renderHackAiResult(el("hackRoadmapOutput"), result, "roadmap");
+    status.textContent = "Roadmap generated. Review the milestones and adapt them to your team.";
+  } catch (error) {
+    console.error("Could not generate the Hack roadmap:", error);
+    status.textContent = error.message;
+    status.classList.add("is-error");
+  } finally {
+    button.disabled = false;
+    button.textContent = "Generate AI roadmap";
+  }
+});
+
+el("hackReadPdfBtn").addEventListener("click", async () => {
+  const button = el("hackReadPdfBtn");
+  const status = el("hackRulesStatus");
+  button.disabled = true;
+  status.textContent = "Reading PDF text in this browser…";
+  status.classList.remove("is-error");
+  el("hackExtractRulesBtn").classList.add("hidden");
+  el("hackPdfPreview").classList.add("hidden");
+  try {
+    const result = await readHackRulesPdf();
+    status.textContent = `Read ${result.pages} page${result.pages === 1 ? "" : "s"} (${result.chars.toLocaleString()} characters). The PDF itself remains in your browser.`;
+  } catch (error) {
+    console.error("Could not read the competition PDF:", error);
+    hackPdfText = "";
+    status.textContent = error.message;
+    status.classList.add("is-error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+el("hackExtractRulesBtn").addEventListener("click", async () => {
+  const button = el("hackExtractRulesBtn");
+  const status = el("hackRulesStatus");
+  if (!hackPdfText) {
+    status.textContent = "Read a PDF before extracting rules.";
+    status.classList.add("is-error");
+    return;
+  }
+  button.disabled = true;
+  status.textContent = "Sending extracted text to OpenAI for rule structuring…";
+  status.classList.remove("is-error");
+  el("hackRulesOutput").replaceChildren();
+  try {
+    const result = await requestHackAi("pdf-rules", hackPdfText);
+    renderHackAiResult(el("hackRulesOutput"), result, "pdf-rules");
+    status.textContent = "Competition rules extracted. Verify every date and requirement against the original PDF.";
+  } catch (error) {
+    console.error("Could not extract PDF rules:", error);
+    status.textContent = error.message;
+    status.classList.add("is-error");
+  } finally {
+    button.disabled = false;
+  }
+});
+
+el("hackTeamCreateForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = el("hackTeamName").value.trim();
+  try {
+    await createHackTeam(name);
+    el("hackTeamCreateForm").reset();
+    setHackTeamStatus("Private team created.");
+  } catch (error) {
+    console.error("Could not create a private team:", error);
+    setHackTeamStatus(`Could not create team: ${error.message}`, true);
+  }
+});
+
+el("hackTeamJoinForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const inviteCode = el("hackTeamInviteCode").value.trim();
+  try {
+    await joinHackTeam(inviteCode);
+    el("hackTeamJoinForm").reset();
+    setHackTeamStatus("Joined the private team.");
+  } catch (error) {
+    console.error("Could not join a private team:", error);
+    setHackTeamStatus(`Could not join team: ${error.message}`, true);
+  }
+});
+
+el("hackTeamSelect").addEventListener("change", () => {
+  hackSelectedTeamId = el("hackTeamSelect").value;
+  clearHackTeamData();
+  el("hackInviteCodeOutput").textContent = "";
+  el("hackInviteOutput").classList.add("hidden");
+  renderHackTeams();
+  if (hackSelectedTeamId) {
+    void loadHackTeamData();
+  } else {
+    setHackTeamStatus("No team selected.");
+  }
+});
+
+el("hackTeamRefreshBtn").addEventListener("click", () => void loadHackTeams());
+el("hackInviteCreateBtn").addEventListener("click", async () => {
+  try {
+    await createHackInvite();
+    setHackTeamStatus("Invite code generated. It expires in 7 days and can be used up to 10 times.");
+  } catch (error) {
+    console.error("Could not generate a team invite:", error);
+    setHackTeamStatus(`Could not generate invite: ${error.message}`, true);
+  }
+});
+
+el("hackInviteCopyBtn").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(el("hackInviteCodeOutput").textContent);
+    setHackTeamStatus("Invite code copied to clipboard.");
+  } catch (error) {
+    console.error("Could not copy the team invite code:", error);
+    setHackTeamStatus("Could not copy the invite code. Select and copy it manually.", true);
+  }
+});
+
+el("hackTeamRoleForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const team = selectedHackTeam();
+  if (!team || !supabaseClient || !supabaseUser) return;
+  const roleName = el("hackRoleName").value.trim();
+  const focus = el("hackRoleFocus").value.trim();
+  try {
+    const { error } = await supabaseClient.from("hack_team_tracks").insert({
+      team_id: team.id,
+      role_name: roleName,
+      focus,
+      state: el("hackRoleState").value,
+      assigned_user_id: el("hackRoleAssignee").value || null,
+      created_by: supabaseUser.id
+    });
+    if (error) throw error;
+    el("hackTeamRoleForm").reset();
+    await loadHackTeamData();
+  } catch (error) {
+    console.error("Could not add a team role:", error);
+    setHackTeamStatus(`Could not add team role: ${error.message}`, true);
+  }
+});
+
+el("hackTeamRoleList").addEventListener("change", async (event) => {
+  if (!(event.target instanceof HTMLSelectElement)) return;
+  const trackId = event.target.dataset.trackState;
+  const team = selectedHackTeam();
+  if (!trackId || !team || !supabaseClient) return;
+  try {
+    const { error } = await supabaseClient.from("hack_team_tracks")
+      .update({ state: event.target.value, updated_at: new Date().toISOString() })
+      .eq("team_id", team.id)
+      .eq("id", trackId);
+    if (error) throw error;
+    await loadHackTeamData();
+  } catch (error) {
+    console.error("Could not update a team role:", error);
+    setHackTeamStatus(`Could not update role status: ${error.message}`, true);
+  }
+});
+
+el("hackTeamRoleList").addEventListener("click", async (event) => {
+  if (!(event.target instanceof Element)) return;
+  const deleteButton = event.target.closest("[data-track-delete]");
+  const team = selectedHackTeam();
+  if (!deleteButton || !team || !supabaseClient) return;
+  try {
+    const { error } = await supabaseClient.from("hack_team_tracks")
+      .delete()
+      .eq("team_id", team.id)
+      .eq("id", deleteButton.dataset.trackDelete);
+    if (error) throw error;
+    await loadHackTeamData();
+  } catch (error) {
+    console.error("Could not remove a team role:", error);
+    setHackTeamStatus(`Could not remove team role: ${error.message}`, true);
+  }
+});
+
+el("hackContributionForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const team = selectedHackTeam();
+  if (!team || !supabaseClient || !supabaseUser) return;
+  try {
+    const { error } = await supabaseClient.from("hack_team_contributions").insert({
+      team_id: team.id,
+      user_id: supabaseUser.id,
+      summary: el("hackContributionSummary").value.trim()
+    });
+    if (error) throw error;
+    el("hackContributionForm").reset();
+    await loadHackTeamData();
+  } catch (error) {
+    console.error("Could not log a team contribution:", error);
+    setHackTeamStatus(`Could not log contribution: ${error.message}`, true);
+  }
+});
+
 el("themeToggleBtn").addEventListener("click", () => {
   prefs.theme = prefs.theme === "obsidian" ? "daylight" : "obsidian";
   savePrefs();
@@ -3029,6 +3825,10 @@ document.addEventListener("keydown", (e) => {
     el("clockSettingsToggle").focus();
     return;
   }
+  if (e.key === "Escape" && !el("hackBackdrop").classList.contains("hidden")) {
+    closeHackWorkspace();
+    return;
+  }
   if (!el("profileGate").classList.contains("hidden")) {
     if (e.key === "Escape" && activeProfile) closeProfileManager();
     return;
@@ -3048,7 +3848,7 @@ document.addEventListener("keydown", (e) => {
   if (key === "w") setCompactHud(!prefs.hudCompact);
   if (key === "s") setStageMode(!prefs.stageMode);
   if (key === "c") {
-    const faces = ["chrono", "analog", "flip", "orbital"];
+    const faces = ["chrono", "analog", "flip", "orbital", "liquid", "retro", "zen", "nixie", "neon"];
     const next = faces[(faces.indexOf(prefs.clockFace || "chrono") + 1) % faces.length];
     prefs.clockFace = next;
     savePrefs();

@@ -76,6 +76,11 @@
                   <option value="analog">Bauhaus Analog</option>
                   <option value="flip">Split-Flap</option>
                   <option value="orbital">Telemetry Orbital</option>
+                  <option value="liquid">Liquid</option>
+                  <option value="retro">Retro Flip</option>
+                  <option value="zen">Zen Clock</option>
+                  <option value="nixie">Nixie Glow</option>
+                  <option value="neon">Neon Pulse</option>
                 </select>
               </div>
 
@@ -132,6 +137,8 @@
           <span class="profile-menu-name" id="headerProfileName">Local profile</span>
           <span class="profile-menu-chevron" aria-hidden="true">⌄</span>
         </button>
+
+        <button type="button" class="btn btn-ghost" id="hackOpenBtn">Hack</button>
 
         <button type="button" class="btn btn-primary" id="openModalBtn" title="Add Task or Event (N)">
           + New Entry
@@ -454,6 +461,198 @@
     </aside>
   </div>
 
+  <div class="modal-backdrop hack-backdrop hidden" id="hackBackdrop" role="dialog" aria-modal="true" aria-labelledby="hackTitle">
+    <section class="hack-dialog">
+      <header class="hack-header">
+        <div>
+          <span class="eyebrow">CHRONODESK // HACK LAB</span>
+          <h2 id="hackTitle">Hack workspace</h2>
+          <p>Plan registrations, prepare your build, extract rules, and coordinate your team.</p>
+        </div>
+        <button type="button" class="icon-btn" id="hackCloseBtn" aria-label="Close Hack workspace">&times;</button>
+      </header>
+
+      <nav class="hack-tabs" role="tablist" aria-label="Hack workspace sections">
+        <button type="button" class="hack-tab active" id="hackTabPlan" role="tab" aria-selected="true" aria-controls="hackPanelPlan" data-hack-tab="plan">Plan</button>
+        <button type="button" class="hack-tab" id="hackTabRoadmap" role="tab" aria-selected="false" aria-controls="hackPanelRoadmap" data-hack-tab="roadmap">AI Roadmap</button>
+        <button type="button" class="hack-tab" id="hackTabRules" role="tab" aria-selected="false" aria-controls="hackPanelRules" data-hack-tab="rules">PDF Rules</button>
+        <button type="button" class="hack-tab" id="hackTabTeam" role="tab" aria-selected="false" aria-controls="hackPanelTeam" data-hack-tab="team">Team</button>
+      </nav>
+
+      <div class="hack-content">
+        <section class="hack-panel" id="hackPanelPlan" role="tabpanel" aria-labelledby="hackTabPlan" data-hack-panel="plan">
+          <div class="hack-feature-grid">
+            <section class="hack-feature-card">
+              <span class="eyebrow">REGISTRATION CLOSING</span>
+              <h3>Never miss a registration</h3>
+              <form id="hackRegistrationForm" class="hack-form">
+                <label>Event or hackathon
+                  <input type="text" id="hackRegistrationName" maxlength="100" required placeholder="e.g. BuildFest 2026" />
+                </label>
+                <label>Registration closes
+                  <input type="datetime-local" id="hackRegistrationDeadline" required />
+                </label>
+                <label>Remind me
+                  <select id="hackRegistrationAlert">
+                    <option value="60">1 hour before</option>
+                    <option value="1440">1 day before</option>
+                    <option value="4320">3 days before</option>
+                    <option value="10080">7 days before</option>
+                  </select>
+                </label>
+                <button type="submit" class="btn btn-primary">Add closing reminder</button>
+              </form>
+              <p class="hack-status" id="hackRegistrationStatus" role="status" aria-live="polite"></p>
+            </section>
+
+            <section class="hack-feature-card">
+              <span class="eyebrow">PREPARATION PLAN</span>
+              <h3>Build a milestone plan</h3>
+              <form id="hackPrepForm" class="hack-form">
+                <label>Competition or project
+                  <input type="text" id="hackPrepName" maxlength="100" required placeholder="What are you preparing for?" />
+                </label>
+                <label>Target date
+                  <input type="date" id="hackPrepDeadline" required />
+                </label>
+                <label>Hours available per week
+                  <input type="number" id="hackPrepHours" min="1" max="100" value="10" required />
+                </label>
+                <button type="submit" class="btn btn-primary">Create preparation plan</button>
+              </form>
+              <p class="hack-status" id="hackPrepStatus" role="status" aria-live="polite"></p>
+            </section>
+          </div>
+          <section class="hack-feature-card hack-wide-card">
+            <span class="eyebrow">YOUR PREPARATION PLANS</span>
+            <div class="hack-plan-list" id="hackPlanList"></div>
+          </section>
+        </section>
+
+        <section class="hack-panel hidden" id="hackPanelRoadmap" role="tabpanel" aria-labelledby="hackTabRoadmap" data-hack-panel="roadmap">
+          <section class="hack-feature-card">
+            <span class="eyebrow">AI ROADMAP GENERATOR</span>
+            <h3>Turn your challenge into a build roadmap</h3>
+            <form id="hackRoadmapForm" class="hack-form">
+              <label>Challenge and project brief
+                <textarea id="hackRoadmapPrompt" rows="5" maxlength="6000" required placeholder="Describe the problem, your solution idea, team skills, and constraints."></textarea>
+              </label>
+              <div class="hack-form-row">
+                <label>Target date
+                  <input type="date" id="hackRoadmapDeadline" required />
+                </label>
+                <label>Hours available per week
+                  <input type="number" id="hackRoadmapHours" min="1" max="100" value="10" required />
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary" id="hackRoadmapSubmit">Generate AI roadmap</button>
+            </form>
+            <p class="hack-privacy-note">Your brief and schedule details are sent to OpenAI through the secured Supabase function. The API key is never stored in this app.</p>
+            <p class="hack-status" id="hackRoadmapStatus" role="status" aria-live="polite"></p>
+            <div class="hack-ai-output" id="hackRoadmapOutput"></div>
+          </section>
+        </section>
+
+        <section class="hack-panel hidden" id="hackPanelRules" role="tabpanel" aria-labelledby="hackTabRules" data-hack-panel="rules">
+          <section class="hack-feature-card">
+            <span class="eyebrow">PDF RULE EXTRACTOR</span>
+            <h3>Find deadlines and requirements</h3>
+            <label class="hack-file-label" for="hackRulesPdf">Choose a competition rules PDF</label>
+            <input type="file" id="hackRulesPdf" accept="application/pdf,.pdf" />
+            <button type="button" class="btn btn-ghost" id="hackReadPdfBtn">Read PDF locally</button>
+            <p class="hack-privacy-note">The PDF is read in your browser. When you select “Extract rules with AI”, only the extracted text is sent to OpenAI via the secured Supabase function.</p>
+            <p class="hack-status" id="hackRulesStatus" role="status" aria-live="polite"></p>
+            <pre class="hack-pdf-preview hidden" id="hackPdfPreview"></pre>
+            <button type="button" class="btn btn-primary hidden" id="hackExtractRulesBtn">Extract rules with AI</button>
+            <div class="hack-ai-output" id="hackRulesOutput"></div>
+          </section>
+        </section>
+
+        <section class="hack-panel hidden" id="hackPanelTeam" role="tabpanel" aria-labelledby="hackTabTeam" data-hack-panel="team">
+          <section class="hack-feature-card">
+            <span class="eyebrow">PRIVATE TEAM WORKSPACE</span>
+            <h3>Work together, privately</h3>
+            <p class="hack-privacy-note">Only signed-in members of a team can read its workspace. Apply the Supabase Hack migration before using shared teams.</p>
+            <div class="hack-team-actions">
+              <form id="hackTeamCreateForm" class="hack-inline-form">
+                <label class="sr-only" for="hackTeamName">New team name</label>
+                <input type="text" id="hackTeamName" maxlength="80" required placeholder="New team name" />
+                <button type="submit" class="btn btn-primary">Create team</button>
+              </form>
+              <form id="hackTeamJoinForm" class="hack-inline-form">
+                <label class="sr-only" for="hackTeamInviteCode">Invite code</label>
+                <input type="text" id="hackTeamInviteCode" maxlength="64" required placeholder="Paste invite code" />
+                <button type="submit" class="btn btn-ghost">Join team</button>
+              </form>
+            </div>
+            <p class="hack-status" id="hackTeamStatus" role="status" aria-live="polite"></p>
+            <div class="hack-team-toolbar">
+              <label for="hackTeamSelect">Workspace</label>
+              <select id="hackTeamSelect" class="control-select" disabled>
+                <option value="">No team selected</option>
+              </select>
+              <button type="button" class="btn btn-ghost compact-btn" id="hackTeamRefreshBtn">Refresh</button>
+              <button type="button" class="btn btn-ghost compact-btn" id="hackInviteCreateBtn" disabled>Generate invite code</button>
+            </div>
+            <div class="hack-invite-output hidden" id="hackInviteOutput">
+              <code id="hackInviteCodeOutput"></code>
+              <button type="button" class="btn btn-ghost compact-btn" id="hackInviteCopyBtn">Copy code</button>
+            </div>
+          </section>
+
+          <div class="hack-progress-grid" id="hackTeamProgress">
+            <div class="hack-progress-card"><span>TEAM MEMBERS</span><strong id="hackMemberCount">—</strong></div>
+            <div class="hack-progress-card"><span>TRACKS</span><strong id="hackTrackCount">—</strong></div>
+            <div class="hack-progress-card"><span>COMPLETE</span><strong id="hackDoneCount">—</strong></div>
+            <div class="hack-progress-card"><span>CONTRIBUTIONS</span><strong id="hackContributionCount">—</strong></div>
+          </div>
+
+          <section class="hack-feature-card">
+            <span class="eyebrow">TEAM ROLES &amp; TRACKS</span>
+            <form id="hackTeamRoleForm" class="hack-team-role-form">
+              <label>Role / track
+                <input type="text" id="hackRoleName" maxlength="80" required placeholder="Frontend, AI, Pitch…" />
+              </label>
+              <label>Focus
+                <input type="text" id="hackRoleFocus" maxlength="240" required placeholder="What should this role deliver?" />
+              </label>
+              <label>Assigned member
+                <select id="hackRoleAssignee"></select>
+              </label>
+              <label>Status
+                <select id="hackRoleState">
+                  <option>Building</option>
+                  <option>Testing</option>
+                  <option>Blocked</option>
+                  <option>Done</option>
+                </select>
+              </label>
+              <button type="submit" class="btn btn-primary">Add team role</button>
+            </form>
+            <div class="hack-team-role-list" id="hackTeamRoleList"></div>
+          </section>
+
+          <div class="hack-feature-grid">
+            <section class="hack-feature-card">
+              <span class="eyebrow">CONTRIBUTION RECORDS</span>
+              <form id="hackContributionForm" class="hack-form">
+                <label>Contribution summary
+                  <textarea id="hackContributionSummary" rows="3" maxlength="500" required placeholder="What did you contribute?"></textarea>
+                </label>
+                <button type="submit" class="btn btn-primary">Log contribution</button>
+              </form>
+              <div class="hack-contribution-list" id="hackContributionList"></div>
+            </section>
+            <section class="hack-feature-card">
+              <span class="eyebrow">TEAM ACTIVITY</span>
+              <div class="hack-activity-list" id="hackActivityList"></div>
+            </section>
+          </div>
+        </section>
+      </div>
+    </section>
+  </div>
+
   <div class="profile-gate hidden" id="profileGate" role="dialog" aria-modal="true" aria-labelledby="profileGateTitle" inert>
     <section class="profile-dialog">
       <div class="profile-gate-brand">
@@ -537,6 +736,9 @@
               <option value="0">At start time</option>
               <option value="15">15 mins before</option>
               <option value="60">1 hour before</option>
+              <option value="1440">1 day before</option>
+              <option value="4320">3 days before</option>
+              <option value="10080">7 days before</option>
             </select>
           </div>
         </div>
