@@ -1,4 +1,4 @@
-const CACHE_NAME = "chronodesk-app-shell-v1";
+const CACHE_NAME = "chronodesk-app-shell-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -33,7 +33,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || requestUrl.origin !== self.location.origin) return;
 
   const isAppShellResource = request.mode === "navigate"
-    || ["script", "style", "manifest"].includes(request.destination);
+    || ["image", "script", "style", "manifest"].includes(request.destination);
   if (isAppShellResource) {
     event.respondWith((async () => {
       try {
